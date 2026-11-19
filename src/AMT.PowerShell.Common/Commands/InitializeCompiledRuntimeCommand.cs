@@ -7,8 +7,9 @@ using System.Linq;
 using System.Management.Automation;
 using System.Reflection;
 using System.Text;
-using System.Threading;
 using AMT.PowerShell.Common.Module;
+using Polly;
+using Polly.Retry;
 
 namespace AMT.PowerShell.Common.Commands;
 
@@ -33,6 +34,16 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
     private const string ModuleFolderNameSuffix = "-";
     private const int LockRetryDelayMilliseconds = 50;
     private const int LockTimeoutMilliseconds = 15000;
+
+    private static readonly ResiliencePipeline ModuleLockPipeline = new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions {
+            ShouldHandle = new PredicateBuilder().Handle<IOException>(),
+            MaxRetryAttempts = (LockTimeoutMilliseconds / LockRetryDelayMilliseconds) - 1,
+            Delay = TimeSpan.FromMilliseconds(LockRetryDelayMilliseconds),
+            BackoffType = DelayBackoffType.Constant,
+            UseJitter = false,
+        })
+        .Build();
 
     /// <summary>Hashtable array of embedded module descriptors produced by the AMT compiler.</summary>
     [Parameter(Mandatory = true, Position = 0)]
@@ -184,30 +195,32 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
 
     private static ModuleLockResult AcquireModuleLock(string moduleFolder, string payloadPath, int psMajorVersion) {
         var lockPath = Path.Combine(moduleFolder, LockMarkerName);
-        var started = Environment.TickCount;
 
-        while (true) {
-            if (IsModuleReady(moduleFolder)) {
+        try {
+            // The ready marker is rechecked on every attempt: a peer may finish
+            // while this process is waiting for the lock.
+            var stream = ModuleLockPipeline.Execute<FileStream?>(() => {
+                if (IsModuleReady(moduleFolder)) {
+                    return null;
+                }
+
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            });
+
+            if (stream is null) {
                 return ModuleLockResult.Skip;
             }
 
-            try {
-                var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-
-                // A peer may have finished between the pre-lock check and acquisition.
-                if (IsModuleReady(moduleFolder)) {
-                    return new ModuleLockResult(stream, lockPath, shouldSkip: true);
-                }
-
-                WriteLockMarker(stream, psMajorVersion);
-                return new ModuleLockResult(stream, lockPath, shouldSkip: false);
-            } catch (IOException) {
-                if (Environment.TickCount - started >= LockTimeoutMilliseconds) {
-                    throw new TimeoutException($"Timed out waiting for module lock '{lockPath}'. Payload '{payloadPath}' not ready.");
-                }
-
-                Thread.Sleep(LockRetryDelayMilliseconds);
+            // A peer may have finished between the pre-lock check and acquisition.
+            if (IsModuleReady(moduleFolder)) {
+                stream.Dispose();
+                return ModuleLockResult.Skip;
             }
+
+            WriteLockMarker(stream, psMajorVersion);
+            return new ModuleLockResult(stream, lockPath, shouldSkip: false);
+        } catch (IOException) {
+            throw new TimeoutException($"Timed out waiting for module lock '{lockPath}'. Payload '{payloadPath}' not ready.");
         }
     }
 

@@ -310,6 +310,36 @@ public sealed class UtilsCommandTests {
         Assert.That((bool)no[0].BaseObject, Is.False);
     }
 
+    [Test]
+    public void ParseModuleVersion_ReadsManifestAst() {
+        var path = Path.Combine(Path.GetTempPath(), $"manifest-{Guid.NewGuid():N}.psd1");
+
+        try {
+            File.WriteAllText(
+                path,
+                "# Module manifest\n@{\n  ModuleVersion = '2.3.4'\n  PrivateData = @{ ModuleVersion = '9.9.9' }\n}\n");
+
+            Assert.That(
+                InstallModuleFromGitHubOperations.ParseModuleVersion(path),
+                Is.EqualTo("2.3.4"));
+        } finally {
+            TryDelete(path);
+        }
+    }
+
+    [Test]
+    public void ParseModuleVersion_ReturnsNull_WhenValueIsNotALiteral() {
+        var path = Path.Combine(Path.GetTempPath(), $"manifest-{Guid.NewGuid():N}.psd1");
+
+        try {
+            File.WriteAllText(path, "@{ ModuleVersion = $env:MODULE_VERSION }\n");
+
+            Assert.That(InstallModuleFromGitHubOperations.ParseModuleVersion(path), Is.Null);
+        } finally {
+            TryDelete(path);
+        }
+    }
+
     private static void AssertRoundTrip(Runspace runspace, object? value, string expectedExpression) {
         var expressionResults = InvokeCommand(runspace, "ConvertTo-InvokableValue", ("Value", value));
         Assert.That(expressionResults, Has.Count.EqualTo(1));

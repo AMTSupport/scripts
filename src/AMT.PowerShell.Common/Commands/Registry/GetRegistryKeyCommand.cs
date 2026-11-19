@@ -1,6 +1,6 @@
 using System;
-using System.Collections.ObjectModel;
 using System.Management.Automation;
+using Microsoft.Win32;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
 
@@ -32,21 +32,16 @@ public sealed class GetRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        if (!this.InvokeProvider.Item.Exists(this.Path)) {
+        using var key = RegistryHelper.OpenRead(this.Path);
+        if (key is null) {
             this.WriteObject(null);
             return;
         }
 
-        object? value = null;
-        try {
-            var props = this.InvokeProvider.Property.Get(
-                this.Path,
-                new Collection<string> { this.Key });
-            value = props.Count > 0 ? props[0].Properties[this.Key]?.Value : null;
-        } catch {
-            value = null;
-        }
-
-        this.WriteObject(value);
+        // Unexpanded to match the PowerShell registry provider.
+        this.WriteObject(key.GetValue(
+            this.Key,
+            null,
+            RegistryValueOptions.DoNotExpandEnvironmentNames));
     }
 }

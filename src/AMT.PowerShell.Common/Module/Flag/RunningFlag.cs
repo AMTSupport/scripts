@@ -7,7 +7,8 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Security;
-using System.Threading;
+using Polly;
+using Polly.Retry;
 using System.Management.Automation.Runspaces;
 
 public sealed class RunningFlag : Flag {
@@ -16,6 +17,16 @@ public sealed class RunningFlag : Flag {
     private const int MarkerLockRetryCount = 50;
     private const int MarkerLockRetryDelayMilliseconds = 10;
     private const long ProcessStartTimeToleranceTicks = TimeSpan.TicksPerSecond;
+
+    private static readonly ResiliencePipeline MarkerLockPipeline = new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions {
+            ShouldHandle = new PredicateBuilder().Handle<IOException>(),
+            MaxRetryAttempts = MarkerLockRetryCount - 1,
+            Delay = TimeSpan.FromMilliseconds(MarkerLockRetryDelayMilliseconds),
+            BackoffType = DelayBackoffType.Constant,
+            UseJitter = false,
+        })
+        .Build();
 
     internal static Action<string>? WarningWriterOverride { get; set; }
 
@@ -122,21 +133,17 @@ public sealed class RunningFlag : Flag {
             Directory.CreateDirectory(directory);
         }
 
-        for (var attempt = 0; attempt < MarkerLockRetryCount; attempt++) {
-            try {
-                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            } catch (IOException) {
-                if (attempt == MarkerLockRetryCount - 1) {
-                    return null;
-                }
-
-                Thread.Sleep(MarkerLockRetryDelayMilliseconds);
-            } catch (UnauthorizedAccessException) {
-                return null;
-            }
+        try {
+            return MarkerLockPipeline.Execute(() => new FileStream(
+                lockPath,
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None));
+        } catch (IOException) {
+            return null;
+        } catch (UnauthorizedAccessException) {
+            return null;
         }
-
-        return null;
     }
 
     private static void EmitIgnoredDataWarning() {

@@ -150,17 +150,48 @@ internal static class InstallModuleFromGitHubOperations {
         return psVersion?.Major >= 6 ? "PowerShell" : "WindowsPowerShell";
     }
 
-    private static string? ParseModuleVersion(string manifestPath) {
-        var lines = File.ReadAllLines(manifestPath);
-        foreach (var line in lines) {
-            var match = Regex.Match(line, "^\\s*ModuleVersion\\s*=\\s*(?<quote>['\"])(?<version>[^'\"]+)\\k<quote>", RegexOptions.IgnoreCase);
-            if (match.Success) {
-                var version = match.Groups["version"].Value;
-                return Version.TryParse(version, out _) ? version : null;
+    internal static string? ParseModuleVersion(string manifestPath) {
+        // Read the manifest as data rather than scraping lines: quoting, comments,
+        // and nested hashtables are all valid psd1 syntax.
+        var ast = Parser.ParseFile(manifestPath, out _, out var errors);
+        if (ast is null || errors.Length > 0) {
+            return null;
+        }
+
+        var manifest = ast.Find(node => node is HashtableAst, searchNestedScriptBlocks: false) as HashtableAst;
+        if (manifest is null) {
+            return null;
+        }
+
+        foreach (var pair in manifest.KeyValuePairs) {
+            if (pair.Item1 is not StringConstantExpressionAst key
+                || !string.Equals(key.Value, "ModuleVersion", StringComparison.OrdinalIgnoreCase)) {
+                continue;
             }
+
+            if (GetLiteralValue(pair.Item2) is not string version
+                || !Version.TryParse(version, out _)) {
+                return null;
+            }
+
+            return version;
         }
 
         return null;
+    }
+
+    // Unwraps `Name = 'value'` to its constant expression.
+    private static string? GetLiteralValue(StatementAst statement) {
+        if (statement is not PipelineAst pipeline || pipeline.PipelineElements.Count != 1) {
+            return null;
+        }
+
+        var element = pipeline.PipelineElements[0];
+        var expression = element is CommandExpressionAst commandExpression
+            ? commandExpression.Expression
+            : null;
+
+        return (expression as StringConstantExpressionAst)?.Value;
     }
 
     private static void CopyDirectoryContents(string sourceDirectory, string destinationDirectory) {

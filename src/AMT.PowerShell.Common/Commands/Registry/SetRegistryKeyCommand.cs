@@ -1,22 +1,11 @@
 using System;
-using System.Collections.ObjectModel;
+using System.Collections;
+using System.Globalization;
+using System.Linq;
 using System.Management.Automation;
+using Microsoft.Win32;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
-
-/// <summary>
-/// Registry value kind; maps to values accepted by PowerShell's registry provider -Type parameter.
-/// </summary>
-public enum RegistryValueKind {
-    Binary,
-    DWord,
-    ExpandString,
-    MultiString,
-    None,
-    QWord,
-    String,
-    Unknown
-}
 
 /// <summary>Creates or updates a registry value, creating intermediate key nodes as needed.</summary>
 /// <remarks>
@@ -59,48 +48,41 @@ public sealed class SetRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        // Create intermediate registry keys as needed.
-        EnsureRegistryPath(this.Path);
-
-        bool valueExists;
-        try {
-            var props = this.InvokeProvider.Property.Get(
-                this.Path,
-                new Collection<string> { this.Key });
-            valueExists = props.Count > 0 && props[0].Properties[this.Key] != null;
-        } catch {
-            valueExists = false;
+        // CreateSubKey creates every missing path segment.
+        using var key = RegistryHelper.CreateWrite(this.Path);
+        if (key is null) {
+            this.ThrowTerminatingError(new ErrorRecord(
+                new InvalidOperationException($"Failed to open or create registry key '{this.Path}'."),
+                "AMT.Registry.OpenFailed",
+                ErrorCategory.OpenError,
+                this.Path));
+            return;
         }
 
-        if (valueExists) {
-            var propObject = new PSObject();
-            propObject.Properties.Add(new PSNoteProperty(this.Key, this.Value));
-            this.InvokeProvider.Property.Set(this.Path, propObject);
-        } else {
-            // Property.New accepts the registry value-type name as a string.
-            this.InvokeProvider.Property.New(
-                this.Path, this.Key, this.Kind.ToString(), this.Value);
-        }
+        key.SetValue(this.Key, CoerceValue(this.Value, this.Kind), this.Kind);
     }
 
-    // Walks the path segments and creates any missing registry key nodes.
-    private void EnsureRegistryPath(string registryPath) {
-        var separators = new[] { '\\', '/' };
-        var segments = registryPath.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+    // Matches the coercion the PowerShell registry provider performs.
+    private static object CoerceValue(object value, RegistryValueKind kind) => kind switch {
+        RegistryValueKind.DWord => Convert.ToInt32(value, CultureInfo.InvariantCulture),
+        RegistryValueKind.QWord => Convert.ToInt64(value, CultureInfo.InvariantCulture),
+        RegistryValueKind.String or RegistryValueKind.ExpandString => value?.ToString() ?? string.Empty,
+        RegistryValueKind.MultiString => ToMultiString(value),
+        _ => value
+    };
 
-        // A qualified first segment (e.g. "HKLM:") always exists.
-        // A bare one is relative to the current location and may be missing.
-        var current = segments[0];
-        if (!current.EndsWith(":", StringComparison.Ordinal)
-            && !this.InvokeProvider.Item.Exists(current)) {
-            this.InvokeProvider.Item.New(current, null, null, null);
+    private static string[] ToMultiString(object value) {
+        if (value is string text) {
+            return new[] { text };
         }
 
-        for (var i = 1; i < segments.Length; i++) {
-            current = current + "\\" + segments[i];
-            if (!this.InvokeProvider.Item.Exists(current)) {
-                this.InvokeProvider.Item.New(current, null, null, null);
-            }
+        if (value is IEnumerable enumerable) {
+            return enumerable
+                .Cast<object?>()
+                .Select(item => item?.ToString() ?? string.Empty)
+                .ToArray();
         }
+
+        return new[] { value?.ToString() ?? string.Empty };
     }
 }

@@ -3,237 +3,297 @@
 // for license information.
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
+using System.DirectoryServices.AccountManagement;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 
 namespace AMT.PowerShell.Common.Commands.UsersAndAccounts;
 
 /// <summary>
-/// Real ADSI backend backed by System.DirectoryServices.
-/// Loaded reflectively so the netstandard2.0 module still compiles on non-Windows
-/// hosts where the assembly is not a compile-time reference.
+/// Local machine principal store backed by System.DirectoryServices.AccountManagement.
+/// Every entry point is gated by <see cref="IsSupported"/>, so the netstandard facade is
+/// never exercised on non-Windows hosts.
 /// </summary>
 internal sealed class WinNtAdsiProvider : IAdsiProvider {
-    private const string WinNtPrefix = "WinNT://";
-
-    private static readonly Lazy<Type?> DirectoryEntryType = new(LoadDirectoryEntryType);
-
-    private static readonly Lazy<Type?> ManagementObjectSearcherType = new(LoadManagementObjectSearcherType);
-
-    public bool IsSupported =>
-        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && DirectoryEntryType.Value is not null;
+    public bool IsSupported => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
     public IReadOnlyList<AdsiPrincipal> GetGroups() =>
-        EnumerateChildren(CreateEntry(WinNtPrefix + ComputerName), "Group");
+        SearchMachine(ctx => new GroupPrincipal(ctx));
 
     public AdsiPrincipal GetGroup(string name) {
-        try {
-            return ToPrincipal(CreateEntry($"{WinNtPrefix}{ComputerName}/{name},group"));
-        } catch (PlatformNotSupportedException) {
-            throw;
-        } catch (Exception) {
-            throw new AdsiResolutionException($"Group '{name}' was not found.", name);
-        }
+        using var context = CreateMachineContext();
+        using var group = FindNamed(context, name, typeof(GroupPrincipal))
+            ?? throw new AdsiResolutionException($"Group '{name}' was not found.", name);
+
+        return ToPrincipal(group);
     }
 
     public IReadOnlyList<AdsiPrincipal> GetUsers() =>
-        EnumerateChildren(CreateEntry(WinNtPrefix + ComputerName), "User");
+        SearchMachine(ctx => new UserPrincipal(ctx));
 
     public AdsiPrincipal GetUser(string name) {
-        if (!name.Contains('/')) {
-            name = ComputerName + "/" + name;
-        }
+        using var context = CreateMachineContext();
+        using var user = FindNamed(context, name, typeof(UserPrincipal))
+            ?? throw new AdsiResolutionException($"User '{name}' was not found.", name);
 
-        try {
-            return ToPrincipal(CreateEntry($"{WinNtPrefix}{name},user"));
-        } catch (PlatformNotSupportedException) {
-            throw;
-        } catch (Exception) {
-            throw new AdsiResolutionException($"User '{name}' was not found.", name);
-        }
+        return ToPrincipal(user);
     }
 
     public IReadOnlyList<AdsiPrincipal> GetMembers(AdsiPrincipal group) {
-        var members = Invoke(CreateEntry(group.Path), "Members") as IEnumerable
-            ?? Array.Empty<object>();
+        using var context = CreateMachineContext();
+        using var groupPrincipal = FindIdentity(context, group, typeof(GroupPrincipal)) as GroupPrincipal
+            ?? throw new AdsiResolutionException($"Group '{group.Path}' was not found.", group);
 
-        var result = new List<AdsiPrincipal>();
-        foreach (var member in members) {
-            // Members are native ADSI objects, not DirectoryEntry instances.
-            var entry = CreateEntryFromAdsObject(member);
-            try {
-                result.Add(ToPrincipal(entry));
-            } finally {
-                (entry as IDisposable)?.Dispose();
+        var members = new List<AdsiPrincipal>();
+        using var found = groupPrincipal.GetMembers(recursive: false);
+        foreach (var member in found) {
+            using (member) {
+                members.Add(ToPrincipal(member));
             }
         }
 
-        return result;
+        return members;
     }
 
-    public bool IsMember(AdsiPrincipal group, AdsiPrincipal user) =>
-        Invoke(CreateEntry(group.Path), "IsMember", user.Path) is bool value && value;
+    public bool IsMember(AdsiPrincipal group, AdsiPrincipal user) {
+        using var context = CreateMachineContext();
+        using var groupPrincipal = FindIdentity(context, group, typeof(GroupPrincipal)) as GroupPrincipal
+            ?? throw new AdsiResolutionException($"Group '{group.Path}' was not found.", group);
+        using var userPrincipal = FindIdentity(context, user, typeof(UserPrincipal));
 
-    public void AddMember(AdsiPrincipal group, AdsiPrincipal user) =>
-        Invoke(CreateEntry(group.Path), "Add", user.Path);
+        try {
+            return userPrincipal!.IsMemberOf(groupPrincipal);
+        } catch (PrincipalOperationException) {
+            return HasMemberWithSid(groupPrincipal, userPrincipal);
+        }
+    }
 
-    public void RemoveMember(AdsiPrincipal group, AdsiPrincipal user) =>
-        Invoke(CreateEntry(group.Path), "Remove", user.Path);
+    public void AddMember(AdsiPrincipal group, AdsiPrincipal user) {
+        using var context = CreateMachineContext();
+        using var groupPrincipal = FindIdentity(context, group, typeof(GroupPrincipal)) as GroupPrincipal
+            ?? throw new AdsiResolutionException($"Group '{group.Path}' was not found.", group);
+        using var userPrincipal = FindIdentity(context, user, typeof(UserPrincipal));
+        var sid = userPrincipal!.Sid?.Value
+            ?? throw new AdsiResolutionException($"User '{user.Path}' has no security identifier.", user);
+
+        try {
+            groupPrincipal.Members.Add(userPrincipal);
+        } catch (InvalidOperationException) {
+            // Cross-store principals are added by identity instead.
+            groupPrincipal.Members.Add(context, IdentityType.Sid, sid);
+        }
+
+        groupPrincipal.Save();
+    }
+
+    public void RemoveMember(AdsiPrincipal group, AdsiPrincipal user) {
+        using var context = CreateMachineContext();
+        using var groupPrincipal = FindIdentity(context, group, typeof(GroupPrincipal)) as GroupPrincipal
+            ?? throw new AdsiResolutionException($"Group '{group.Path}' was not found.", group);
+        using var userPrincipal = FindIdentity(context, user, typeof(UserPrincipal));
+        var sid = userPrincipal!.Sid?.Value
+            ?? throw new AdsiResolutionException($"User '{user.Path}' has no security identifier.", user);
+
+        try {
+            groupPrincipal.Members.Remove(userPrincipal);
+        } catch (InvalidOperationException) {
+            groupPrincipal.Members.Remove(context, IdentityType.Sid, sid);
+        }
+
+        groupPrincipal.Save();
+    }
 
     public IReadOnlyList<GroupObject> GetUserGroups(AdsiPrincipal user) {
-        var (domain, username) = AdsiOperations.SplitAccountPath(user.Path);
+        using var context = CreateMachineContext();
+        using var userPrincipal = FindIdentity(context, user, typeof(UserPrincipal))
+            ?? throw new AdsiResolutionException($"User '{user.Path}' was not found.", user);
 
-        var result = new List<GroupObject>();
-        foreach (var row in QueryWin32GroupUser()) {
-            var part = GetRowPath(row, "PartComponent");
-            if (part is null || !MatchesAccount(part, domain, username)) {
-                continue;
-            }
-
-            var groupPath = GetRowPath(row, "GroupComponent");
-            if (groupPath is null) {
-                continue;
-            }
-
-            result.Add(ParseGroupPath(groupPath));
-        }
-
-        return result;
-    }
-
-    private static Type? LoadDirectoryEntryType() {
-        try {
-            return Assembly.Load("System.DirectoryServices")
-                .GetType("System.DirectoryServices.DirectoryEntry");
-        } catch {
-            return null;
-        }
-    }
-
-    private static Type? LoadManagementObjectSearcherType() {
-        try {
-            return Assembly.Load("System.Management")
-                .GetType("System.Management.ManagementObjectSearcher");
-        } catch {
-            return null;
-        }
-    }
-
-    private static object CreateEntryFromAdsObject(object adsObject) {
-        var type = DirectoryEntryType.Value
-            ?? throw new PlatformNotSupportedException(
-                "System.DirectoryServices is not available on this runtime.");
-
-        return Activator.CreateInstance(type, new object[] { adsObject })
-            ?? throw new InvalidOperationException("Failed to wrap ADSI member.");
-    }
-
-    private static object CreateEntry(string adsiPath) {
-        var type = DirectoryEntryType.Value
-            ?? throw new PlatformNotSupportedException(
-                "System.DirectoryServices is not available on this runtime.");
-
-        return Activator.CreateInstance(type, new object[] { adsiPath })
-            ?? throw new InvalidOperationException($"Failed to create ADSI entry for '{adsiPath}'.");
-    }
-
-    private static IReadOnlyList<AdsiPrincipal> EnumerateChildren(object entry, string schemaClassName) {
-        var result = new List<AdsiPrincipal>();
-        var children = GetProperty(entry, "Children") as IEnumerable;
-        if (children is null) {
-            return result;
-        }
-
-        foreach (var child in children) {
-            var principal = ToPrincipal(child);
-            if (principal.SchemaClassName == schemaClassName) {
-                result.Add(principal);
+        var groups = new List<GroupObject>();
+        using var found = userPrincipal.GetGroups();
+        foreach (var principal in found) {
+            using (principal) {
+                if (principal is GroupPrincipal group) {
+                    groups.Add(ToGroupObject(group));
+                }
             }
         }
 
-        return result;
+        return groups;
     }
 
-    private static object? Invoke(object entry, string methodName, params object[] args) {
-        var type = DirectoryEntryType.Value
-            ?? throw new PlatformNotSupportedException(
-                "System.DirectoryServices is not available on this runtime.");
+    private static IReadOnlyList<AdsiPrincipal> SearchMachine<T>(Func<PrincipalContext, T> createQuery)
+        where T : Principal {
+        using var context = CreateMachineContext();
+        using var query = createQuery(context);
+        using var searcher = new PrincipalSearcher(query);
+        using var found = searcher.FindAll();
 
-        var method = type.GetMethod("Invoke")
-            ?? throw new InvalidOperationException("DirectoryEntry.Invoke is not available.");
+        var results = new List<AdsiPrincipal>();
+        foreach (var principal in found) {
+            using (principal) {
+                results.Add(ToPrincipal(principal));
+            }
+        }
 
-        return method.Invoke(entry, new object[] { methodName, args });
+        return results;
     }
 
-    private static object? GetProperty(object entry, string name) =>
-        DirectoryEntryType.Value?.GetProperty(name)?.GetValue(entry);
+    private static PrincipalContext CreateMachineContext() =>
+        new(ContextType.Machine);
 
-    private static AdsiPrincipal ToPrincipal(object entry) {
-        var name = GetProperty(entry, "Name") as string ?? string.Empty;
-        var schema = GetProperty(entry, "SchemaClassName") as string ?? string.Empty;
-        var path = GetProperty(entry, "Path") as string ?? string.Empty;
-        var parent = GetProperty(entry, "Parent") is object parentEntry
-            ? GetProperty(parentEntry, "Path") as string
-            : null;
-
-        return new AdsiPrincipal(name, schema, path, parent);
-    }
-
-    private static IEnumerable QueryWin32GroupUser() {
-        var type = ManagementObjectSearcherType.Value
-            ?? throw new PlatformNotSupportedException(
-                "System.Management is not available on this runtime.");
-
-        var searcher = Activator.CreateInstance(type, new object[] { "SELECT * FROM Win32_GroupUser" })
-            ?? throw new InvalidOperationException("Failed to create Win32_GroupUser query.");
-
-        var get = type.GetMethod("Get", Type.EmptyTypes)
-            ?? throw new InvalidOperationException("ManagementObjectSearcher.Get is not available.");
-
-        return get.Invoke(searcher, null) as IEnumerable ?? Array.Empty<object>();
-    }
-
-    private static string? GetRowPath(object row, string propertyName) {
-        var getPropertyValue = row.GetType().GetMethod("GetPropertyValue");
-        var value = getPropertyValue?.Invoke(row, new object[] { propertyName });
-        if (value is null) {
+    // Named lookups only cover the local machine; member operations use SIDs so
+    // domain accounts resolved from a group still work.
+    private static Principal? FindNamed(PrincipalContext context, string identity, Type expected) {
+        var (domain, name) = SplitIdentity(identity);
+        if (!string.IsNullOrEmpty(domain) && !IsLocalDomain(domain)) {
             return null;
         }
 
-        if (value is string path) {
-            return path;
+        var found = Principal.FindByIdentity(context, IdentityType.SamAccountName, name)
+            ?? Principal.FindByIdentity(context, IdentityType.Name, name);
+
+        if (found is null) {
+            return null;
         }
 
-        // Reference properties surface as ManagementPath with a Path string.
-        return value.GetType().GetProperty("Path")?.GetValue(value) as string;
+        if (expected.IsInstanceOfType(found)) {
+            return found;
+        }
+
+        found.Dispose();
+        return null;
     }
 
-    private static bool MatchesAccount(string path, string domain, string username) {
-        var domainToken = $"Domain=\"{domain}\"";
-        var nameToken = $"Name=\"{username}\"";
-        return path.IndexOf(domainToken, StringComparison.OrdinalIgnoreCase) >= 0
-            && path.IndexOf(nameToken, StringComparison.OrdinalIgnoreCase) >= 0;
+    private static Principal? FindIdentity(PrincipalContext context, AdsiPrincipal principal, Type expected) {
+        var found = FindByIdentity(context, principal, expected);
+        if (found is not null) {
+            return found;
+        }
+
+        throw new AdsiResolutionException($"Principal '{principal.Path}' was not found.", principal);
     }
 
-    private static GroupObject ParseGroupPath(string path) =>
-        new(ExtractToken(path, "Domain"), ExtractToken(path, "Name"), path);
+    private static Principal? FindByIdentity(PrincipalContext context, AdsiPrincipal principal, Type expected) {
+        Principal? found = null;
 
-    private static string ExtractToken(string path, string key) {
-        var marker = key + "=\"";
-        var start = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (start < 0) {
+        if (!string.IsNullOrEmpty(principal.Sid)) {
+            found = Principal.FindByIdentity(context, IdentityType.Sid, principal.Sid);
+        }
+
+        if (found is null && !string.IsNullOrEmpty(principal.Name)) {
+            found = Principal.FindByIdentity(context, IdentityType.SamAccountName, principal.Name)
+                ?? Principal.FindByIdentity(context, IdentityType.Name, principal.Name);
+        }
+
+        if (found is null) {
+            return null;
+        }
+
+        if (expected.IsInstanceOfType(found)) {
+            return found;
+        }
+
+        found.Dispose();
+        return null;
+    }
+
+    private static bool HasMemberWithSid(GroupPrincipal group, Principal? user) {
+        if (user?.Sid is null) {
+            return false;
+        }
+
+        using var members = group.GetMembers(recursive: false);
+        foreach (var member in members) {
+            using (member) {
+                if (member.Sid is not null && member.Sid.Equals(user.Sid)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static AdsiPrincipal ToPrincipal(Principal principal) => new(
+        NameOf(principal),
+        SchemaOf(principal),
+        PathOf(principal),
+        ParentOf(principal),
+        principal.Sid?.Value);
+
+    private static GroupObject ToGroupObject(GroupPrincipal group) {
+        var domain = ResolveDomain(group);
+        return new GroupObject(domain, NameOf(group), PathOf(group));
+    }
+
+    private static string NameOf(Principal principal) {
+        var value = string.IsNullOrEmpty(principal.SamAccountName) ? principal.Name : principal.SamAccountName;
+        if (string.IsNullOrEmpty(value)) {
             return string.Empty;
         }
 
-        start += marker.Length;
-        var end = path.IndexOf('"', start);
-        return end < 0 ? path.Substring(start) : path.Substring(start, end - start);
+        // Domain-qualified SAM names would otherwise duplicate the domain in PathOf.
+        var separator = value.LastIndexOf('\\');
+        return separator < 0 ? value : value.Substring(separator + 1);
     }
 
-    private static string ComputerName =>
-        Environment.GetEnvironmentVariable("COMPUTERNAME") is { Length: > 0 } name
-            ? name
-            : Environment.MachineName;
+    private static string SchemaOf(Principal principal) => principal switch {
+        GroupPrincipal => "Group",
+        UserPrincipal => "User",
+        _ => string.Equals(principal.StructuralObjectClass, "computer", StringComparison.OrdinalIgnoreCase)
+            ? "Computer"
+            : principal.StructuralObjectClass
+    };
+
+    private static string PathOf(Principal principal) {
+        var schema = SchemaOf(principal);
+        if (schema is not ("User" or "Group")) {
+            return $"WinNT://{ResolveDomain(principal)}/{NameOf(principal)}";
+        }
+
+        return $"WinNT://{ResolveDomain(principal)}/{NameOf(principal)},{schema.ToLowerInvariant()}";
+    }
+
+    private static string? ParentOf(Principal principal) => $"WinNT://{ResolveDomain(principal)}";
+
+    // Translating the SID keeps the historical domain value: the machine name for
+    // local and built-in accounts, the directory name for domain accounts.
+    private static string ResolveDomain(Principal principal) {
+        try {
+            if (principal.Sid?.Translate(typeof(NTAccount)) is NTAccount account) {
+                var value = account.Value;
+                var separator = value.IndexOf('\\');
+                if (separator > 0) {
+                    var domain = value.Substring(0, separator);
+                    return string.Equals(domain, "BUILTIN", StringComparison.OrdinalIgnoreCase)
+                        ? AdsiOperations.ComputerName
+                        : domain;
+                }
+            }
+        } catch (IdentityNotMappedException) {
+        } catch (SystemException) {
+        }
+
+        return principal.Context?.Name ?? AdsiOperations.ComputerName;
+    }
+
+    private static (string Domain, string Name) SplitIdentity(string identity) {
+        var value = AdsiOperations.StripClassSuffix(identity.Trim());
+        const string prefix = "WinNT://";
+        if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) {
+            value = value.Substring(prefix.Length);
+        }
+
+        var separator = value.LastIndexOfAny(new[] { '/', '\\' });
+        return separator < 0
+            ? (string.Empty, value)
+            : (value.Substring(0, separator), value.Substring(separator + 1));
+    }
+
+    private static bool IsLocalDomain(string domain) =>
+        string.Equals(domain, AdsiOperations.ComputerName, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(domain, Environment.MachineName, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(domain, ".", StringComparison.Ordinal)
+        || string.Equals(domain, "localhost", StringComparison.OrdinalIgnoreCase);
 }

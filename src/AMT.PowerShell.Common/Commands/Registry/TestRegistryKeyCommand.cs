@@ -1,5 +1,3 @@
-using System;
-using System.Collections.ObjectModel;
 using System.Management.Automation;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
@@ -32,21 +30,7 @@ public sealed class TestRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        if (!this.InvokeProvider.Item.Exists(this.Path)) {
-            this.WriteObject(false);
-            return;
-        }
-
-        bool hasValue;
-        try {
-            var props = this.InvokeProvider.Property.Get(
-                this.Path,
-                new Collection<string> { this.Key });
-            hasValue = props.Count > 0 && props[0].Properties[this.Key] != null;
-        } catch {
-            hasValue = false;
-        }
-
-        this.WriteObject(hasValue);
+        using var key = RegistryHelper.OpenRead(this.Path);
+        this.WriteObject(key is not null && RegistryHelper.HasValue(key, this.Key));
     }
 }

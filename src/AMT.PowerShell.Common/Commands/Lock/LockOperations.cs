@@ -4,12 +4,25 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Polly;
+using Polly.Retry;
 
 namespace AMT.PowerShell.Common.Commands.Lock;
 
 internal static class LockOperations {
     private const int TimeoutSeconds = 600;
     private const int RetryMilliseconds = 1000;
+
+    // Retries only contention errors; every other IOException propagates.
+    private static readonly ResiliencePipeline LockPipeline = new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions {
+            ShouldHandle = new PredicateBuilder().Handle<IOException>(ShouldRetryLockAcquisition),
+            MaxRetryAttempts = int.MaxValue - 1,
+            Delay = TimeSpan.FromMilliseconds(RetryMilliseconds),
+            BackoffType = DelayBackoffType.Constant,
+            UseJitter = false,
+        })
+        .Build();
 
     internal static string BuildLockPath(string? scriptName, string resourceId) {
         var sanitizedScript = Sanitize(scriptName);
@@ -35,34 +48,31 @@ internal static class LockOperations {
     }
 
     internal static FileStream WaitForLock(string lockPath, string? lockOwner) {
-        var started = Stopwatch.StartNew();
         var lockDirectory = Path.GetDirectoryName(lockPath);
 
         if (!string.IsNullOrWhiteSpace(lockDirectory)) {
             Directory.CreateDirectory(lockDirectory);
         }
 
-        while (true) {
-            try {
-                var handle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                try {
-                    WriteMetadata(handle, lockOwner);
-                    return handle;
-                } catch {
-                    handle.Dispose();
-                    throw;
-                }
-            } catch (IOException exception) {
-                if (!ShouldRetryLockAcquisition(exception)) {
-                    throw;
-                }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
 
-                if (started.Elapsed.TotalSeconds >= TimeoutSeconds) {
-                    throw new TimeoutException($"Timed out waiting for lock file '{lockPath}' after {TimeoutSeconds}s.");
-                }
+        try {
+            return LockPipeline.Execute(
+                _ => AcquireLock(lockPath, lockOwner),
+                timeout.Token);
+        } catch (OperationCanceledException) {
+            throw new TimeoutException($"Timed out waiting for lock file '{lockPath}' after {TimeoutSeconds}s.");
+        }
+    }
 
-                Thread.Sleep(RetryMilliseconds);
-            }
+    private static FileStream AcquireLock(string lockPath, string? lockOwner) {
+        var handle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try {
+            WriteMetadata(handle, lockOwner);
+            return handle;
+        } catch {
+            handle.Dispose();
+            throw;
         }
     }
 

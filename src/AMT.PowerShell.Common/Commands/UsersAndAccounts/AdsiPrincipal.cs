@@ -8,11 +8,12 @@ namespace AMT.PowerShell.Common.Commands.UsersAndAccounts;
 /// A user or group principal resolved from the ADSI provider.
 /// </summary>
 public sealed class AdsiPrincipal {
-    public AdsiPrincipal(string name, string schemaClassName, string path, string? parent = null) {
+    public AdsiPrincipal(string name, string schemaClassName, string path, string? parent = null, string? sid = null) {
         Name = name;
         SchemaClassName = schemaClassName;
         Path = path;
         Parent = parent;
+        Sid = sid;
     }
 
     public string Name { get; }
@@ -22,4 +23,7 @@ public sealed class AdsiPrincipal {
     public string Path { get; }
 
     public string? Parent { get; }
+
+    /// <summary>Security identifier used to re-resolve the principal across contexts.</summary>
+    public string? Sid { get; }
 }

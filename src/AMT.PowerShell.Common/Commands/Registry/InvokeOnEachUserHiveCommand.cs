@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Management.Automation;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
 
@@ -39,7 +39,7 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
     internal static Func<string, bool>? HiveUnloaderOverride { get; set; }
 
     private const string ProfileListPath =
-        @"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+        @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
 
     // Matches standard Windows local-account and AzureAD SIDs.
     private static readonly Regex SidPattern = new(
@@ -94,34 +94,22 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
         }
     }
 
-    private IReadOnlyList<UserProfile> GetUserProfiles() {
+    private static IReadOnlyList<UserProfile> GetUserProfiles() {
         var profiles = new List<UserProfile>();
 
-        if (!this.InvokeProvider.Item.Exists(ProfileListPath)) {
+        using var profileList = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(ProfileListPath);
+        if (profileList is null) {
             return profiles;
         }
 
-        // PowerShellStandard ChildItem.Get uses string (not string[]) as first argument.
-        var children = this.InvokeProvider.ChildItem.Get(ProfileListPath, recurse: false);
-
-        foreach (var sidItem in children) {
-            var sid = sidItem.Properties["PSChildName"]?.Value as string;
-            if (string.IsNullOrEmpty(sid) || !SidPattern.IsMatch(sid!)) {
+        foreach (var sid in profileList.GetSubKeyNames()) {
+            if (!SidPattern.IsMatch(sid)) {
                 continue;
             }
 
-            var sidPath = $"{ProfileListPath}\\{sid}";
-            string? profilePath = null;
-
-            try {
-                var props = this.InvokeProvider.Property.Get(
-                    sidPath,
-                    new System.Collections.ObjectModel.Collection<string> { "ProfileImagePath" });
-                profilePath = props.Count > 0
-                    ? props[0].Properties["ProfileImagePath"]?.Value as string
-                    : null;
-            } catch {
-                continue;
+            string? profilePath;
+            using (var sidKey = profileList.OpenSubKey(sid)) {
+                profilePath = sidKey?.GetValue("ProfileImagePath") as string;
             }
 
             if (string.IsNullOrEmpty(profilePath)) {
@@ -136,29 +124,21 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
             var username = Path.GetFileName(
                 profilePath!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
-            profiles.Add(new UserProfile(sid!, hivePath, username));
+            profiles.Add(new UserProfile(sid, hivePath, username));
         }
 
         return profiles;
     }
 
     // Enumerates HKEY_USERS to check whether the SID hive is currently mounted.
-    private bool IsHiveLoaded(string sid) {
+    private static bool IsHiveLoaded(string sid) {
         try {
-            // PowerShellStandard ChildItem.Get uses string (not string[]) as first argument.
-            var children = this.InvokeProvider.ChildItem.Get("Registry::HKEY_USERS", recurse: false);
-
-            foreach (var item in children) {
-                var name = item.Properties["PSChildName"]?.Value as string;
-                if (string.Equals(name, sid, StringComparison.OrdinalIgnoreCase)) {
-                    return true;
-                }
-            }
+            using var hive = Microsoft.Win32.Registry.Users.OpenSubKey(sid);
+            return hive is not null;
         } catch {
-            // If HKEY_USERS cannot be enumerated, treat the hive as unloaded.
+            // If HKEY_USERS cannot be opened, treat the hive as unloaded.
+            return false;
         }
-
-        return false;
     }
 
     // Resolve reg.exe from the system directory;

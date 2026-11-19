@@ -1,5 +1,3 @@
-using System;
-using System.Collections.ObjectModel;
 using System.Management.Automation;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
@@ -32,25 +30,8 @@ public sealed class RemoveRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        if (!this.InvokeProvider.Item.Exists(this.Path)) {
-            return;
-        }
-
-        // Escape wildcard characters,
-        // so the provider treats the value name literally.
-        var valueName = WildcardPattern.Escape(this.Key);
-
-        bool valueExists;
-        try {
-            var props = this.InvokeProvider.Property.Get(
-                this.Path,
-                new Collection<string> { valueName });
-            valueExists = props.Count > 0 && props[0].Properties[this.Key] != null;
-        } catch {
-            valueExists = false;
-        }
-
-        if (!valueExists) {
+        using var key = RegistryHelper.OpenWrite(this.Path);
+        if (key is null || !RegistryHelper.HasValue(key, this.Key)) {
             return;
         }
 
@@ -58,6 +39,6 @@ public sealed class RemoveRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        this.InvokeProvider.Property.Remove(this.Path, valueName);
+        key.DeleteValue(this.Key, throwOnMissingValue: false);
     }
 }

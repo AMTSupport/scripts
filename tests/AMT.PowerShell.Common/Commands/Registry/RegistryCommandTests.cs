@@ -7,6 +7,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Runtime.InteropServices;
 using AMT.PowerShell.Common.Commands.Registry;
+using Microsoft.Win32;
 
 namespace AMT.PowerShell.Common.Tests.Commands.Registry;
 
@@ -115,6 +116,34 @@ public sealed class RegistryCommandTests {
             Assert.That(result.Errors[0].FullyQualifiedErrorId, Does.StartWith(UnsupportedErrorId));
             Assert.That(result.Errors[0].CategoryInfo.Category, Is.EqualTo(ErrorCategory.NotImplemented));
         });
+    }
+
+    // --- Path parsing ---
+
+    [Test]
+    public void ResolvePath_AcceptsDriveAndProviderForms() {
+        var local = RegistryHelper.ResolvePath(@"HKLM:\SOFTWARE\Test");
+        Assert.Multiple(() => {
+            Assert.That(local.Hive, Is.EqualTo(RegistryHive.LocalMachine));
+            Assert.That(local.SubKey, Is.EqualTo(@"SOFTWARE\Test"));
+        });
+
+        var users = RegistryHelper.ResolvePath(@"Registry::HKEY_USERS\S-1-5-21-1");
+        Assert.Multiple(() => {
+            Assert.That(users.Hive, Is.EqualTo(RegistryHive.Users));
+            Assert.That(users.SubKey, Is.EqualTo("S-1-5-21-1"));
+        });
+
+        var currentUser = RegistryHelper.ResolvePath(@"HKCU:/Software/Test");
+        Assert.Multiple(() => {
+            Assert.That(currentUser.Hive, Is.EqualTo(RegistryHive.CurrentUser));
+            Assert.That(currentUser.SubKey, Is.EqualTo(@"Software\Test"));
+        });
+    }
+
+    [Test]
+    public void ResolvePath_RejectsUnknownRoot() {
+        Assert.Throws<PSArgumentException>(() => RegistryHelper.ResolvePath(@"C:\Temp\Test"));
     }
 
     // --- Helpers ---
