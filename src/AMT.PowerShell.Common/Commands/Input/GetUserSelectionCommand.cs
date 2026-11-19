@@ -4,13 +4,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Management.Automation;
 
 namespace AMT.PowerShell.Common.Commands.Input;
 
 /// <summary>Presents a list of choices to the user and returns the selected item.</summary>
 /// <remarks>
-/// Formats each choice using <see cref="FormatChoice"/> before display.
+/// Formats each choice using <see cref="FormatChoice"/> and presents it with a one-based index;
+/// the user selects a choice by entering its index.
 /// If the user submits an empty response on the first attempt, <see cref="DefaultChoice"/> is returned.
 /// When <see cref="AllowNone"/> is set and the user cancels, <c>$null</c> is written;
 /// otherwise cancellation throws <see cref="PipelineStoppedException"/>.
@@ -56,7 +58,7 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
         var formattedChoices = new string[this.Choices.Length];
 
         for (var i = 0; i < this.Choices.Length; i++) {
-            formattedChoices[i] = FormatChoiceValue(this.Choices[i], this.FormatChoice);
+            formattedChoices[i] = $"[{i + 1}] {FormatChoiceValue(this.Choices[i], this.FormatChoice)}";
         }
 
         var hasDefault = this.DefaultChoice.HasValue
@@ -95,7 +97,7 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
                 }
             }
 
-            var selectedIndex = IndexOfChoice(formattedChoices, selectedValue);
+            var selectedIndex = ParseChoiceIndex(formattedChoices.Length, selectedValue);
             if (selectedIndex >= 0) {
                 this.WriteObject(this.Choices[selectedIndex]);
                 return;
@@ -106,14 +108,14 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
         }
     }
 
-    private static int IndexOfChoice(IReadOnlyList<string> choices, string selection) {
-        for (var i = 0; i < choices.Count; i++) {
-            if (string.Equals(choices[i], selection, StringComparison.OrdinalIgnoreCase)) {
-                return i;
-            }
+    private static int ParseChoiceIndex(int choiceCount, string selection) {
+        if (!int.TryParse(selection, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) {
+            return -1;
         }
 
-        return -1;
+        return number >= 1 && number <= choiceCount
+            ? number - 1
+            : -1;
     }
 
     private static string FormatChoiceValue(object? choice, ScriptBlock formatChoice) {

@@ -91,7 +91,7 @@ public sealed class InputCommandTests {
     public void GetUserSelection_OmittedDefaultChoice_DoesNotAutoSelectFirstChoice() {
         var responses = new Queue<InputSelectionResult>(new[] {
             new InputSelectionResult(false, string.Empty),
-            new InputSelectionResult(false, "Two"),
+            new InputSelectionResult(false, "2"),
         });
 
         InputOperations.ReadSelectionOverride = (_, _, _, _, _) => responses.Dequeue();
@@ -109,10 +109,10 @@ public sealed class InputCommandTests {
     }
 
     [Test]
-    public void GetUserSelection_InvalidThenFormattedValue_ReturnsMatchingOriginalChoice() {
+    public void GetUserSelection_InvalidThenIndex_ReturnsMatchingOriginalChoice() {
         var responses = new Queue<InputSelectionResult>(new[] {
             new InputSelectionResult(false, "bad"),
-            new InputSelectionResult(false, "Option-2"),
+            new InputSelectionResult(false, "2"),
         });
 
         InputOperations.ReadSelectionOverride = (_, _, _, _, _) => responses.Dequeue();
@@ -128,6 +128,24 @@ public sealed class InputCommandTests {
             Assert.That(result.BaseObject, Is.EqualTo(2));
             Assert.That(responses, Is.Empty);
         });
+    }
+
+    [Test]
+    public void GetUserSelection_DuplicateDisplayText_ReturnsChoiceAtRequestedIndex() {
+        var first = new object();
+        var second = new object();
+        var responses = new Queue<InputSelectionResult>(new[] { new InputSelectionResult(false, "2") });
+
+        InputOperations.ReadSelectionOverride = (_, _, _, _, _) => responses.Dequeue();
+
+        var result = InvokeSingle(
+            "Get-UserSelection",
+            ("Title", "Select"),
+            ("Question", "Choose one"),
+            ("Choices", new object[] { first, second }),
+            ("FormatChoice", ScriptBlock.Create("param($Choice) 'Same'")));
+
+        Assert.That(result.BaseObject, Is.SameAs(second));
     }
 
     [Test]
@@ -166,8 +184,9 @@ public sealed class InputCommandTests {
     }
 
     [Test]
-    public void GetPopupSelection_FallbackPath_ReturnsStableSelectionWithoutGui() {
+    public void GetPopupSelection_FallbackPath_PromptsInteractivelyWithoutGui() {
         InputOperations.ForcePopupFallback = true;
+        InputOperations.ReadSelectionOverride = (_, _, _, _, _) => new InputSelectionResult(false, "1");
 
         var result = InvokeSingle(
             "Get-PopupSelection",
@@ -175,6 +194,28 @@ public sealed class InputCommandTests {
             ("Items", new object[] { "One", "Two" }));
 
         Assert.That(result.BaseObject, Is.EqualTo("One"));
+    }
+
+    [Test]
+    public void GetPopupSelection_FallbackCancellation_RepromptsInsteadOfAutoSelecting() {
+        InputOperations.ForcePopupFallback = true;
+
+        var responses = new Queue<InputSelectionResult>(new[] {
+            InputSelectionResult.Canceled,
+            new InputSelectionResult(false, "2"),
+        });
+
+        InputOperations.ReadSelectionOverride = (_, _, _, _, _) => responses.Dequeue();
+
+        var result = InvokeSingle(
+            "Get-PopupSelection",
+            ("Title", "Popup"),
+            ("Items", new object[] { "One", "Two" }));
+
+        Assert.Multiple(() => {
+            Assert.That(result.BaseObject, Is.EqualTo("Two"));
+            Assert.That(responses, Is.Empty);
+        });
     }
 
     [Test]

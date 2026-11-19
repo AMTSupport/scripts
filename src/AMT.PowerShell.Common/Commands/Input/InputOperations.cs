@@ -5,6 +5,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
@@ -89,29 +90,38 @@ internal static class InputOperations {
         }
 
         try {
-            if (!string.IsNullOrWhiteSpace(title)) {
-                cmdlet.Host.UI.WriteLine(title);
-            }
-
-            if (!string.IsNullOrWhiteSpace(question)) {
-                cmdlet.Host.UI.WriteLine(question);
-            }
-
-            cmdlet.Host.UI.WriteLine($"Enter one of the following: {string.Join(", ", choices)}");
-
-            if (defaultChoice.HasValue && defaultChoice.Value >= 0 && defaultChoice.Value < choices.Count) {
-                cmdlet.Host.UI.Write($">> {choices[defaultChoice.Value]} ");
-            } else {
-                cmdlet.Host.UI.Write(">> ");
-            }
-
-            var input = cmdlet.Host.UI.ReadLine();
-            return new InputSelectionResult(false, input);
+            return ReadSelectionCore(cmdlet, title, question, choices, defaultChoice);
         } catch (PipelineStoppedException) {
             return InputSelectionResult.Canceled;
         } catch (NotImplementedException) {
             return InputSelectionResult.Canceled;
         }
+    }
+
+    private static InputSelectionResult ReadSelectionCore(
+        PSCmdlet cmdlet,
+        string title,
+        string question,
+        IReadOnlyList<string> choices,
+        int? defaultChoice) {
+        if (!string.IsNullOrWhiteSpace(title)) {
+            cmdlet.Host.UI.WriteLine(title);
+        }
+
+        if (!string.IsNullOrWhiteSpace(question)) {
+            cmdlet.Host.UI.WriteLine(question);
+        }
+
+        cmdlet.Host.UI.WriteLine($"Enter one of the following: {string.Join(", ", choices)}");
+
+        if (defaultChoice.HasValue && defaultChoice.Value >= 0 && defaultChoice.Value < choices.Count) {
+            cmdlet.Host.UI.Write($">> {choices[defaultChoice.Value]} ");
+        } else {
+            cmdlet.Host.UI.Write(">> ");
+        }
+
+        var input = cmdlet.Host.UI.ReadLine();
+        return new InputSelectionResult(false, input);
     }
 
     internal static object? ReadPopupSelection(
@@ -124,11 +134,8 @@ internal static class InputOperations {
             return PopupSelectionOverride(cmdlet, title, items, allowNone, allowMultiple);
         }
 
-        if (!ForcePopupFallback) {
-            var outGridSelection = TryOutGridViewSelection(title, items, allowMultiple);
-            if (HasSelection(outGridSelection, allowMultiple)) {
-                return outGridSelection;
-            }
+        if (!ForcePopupFallback && TryOutGridViewSelection(title, items, allowMultiple, out var outGridSelection)) {
+            return outGridSelection;
         }
 
         if (allowNone) {
@@ -139,11 +146,7 @@ internal static class InputOperations {
             return null;
         }
 
-        if (allowMultiple) {
-            return items.ToArray();
-        }
-
-        return items[0];
+        return ReadPopupSelectionFallback(cmdlet, title, items, allowMultiple);
     }
 
     internal static bool HasSelection(object? selection, bool allowMultiple) {
@@ -166,13 +169,62 @@ internal static class InputOperations {
         ["Email"] = EmailValidationPattern,
     };
 
-    private static object? TryOutGridViewSelection(string title, object[] items, bool allowMultiple) {
+    private static object? ReadPopupSelectionFallback(
+        PSCmdlet cmdlet,
+        string title,
+        object[] items,
+        bool allowMultiple) {
+        var choices = new string[items.Length];
+
+        for (var i = 0; i < items.Length; i++) {
+            choices[i] = $"[{i + 1}] {items[i]}";
+        }
+
+        InputSelectionResult selection;
+        try {
+            selection = ReadSelectionFallback(cmdlet, title, choices);
+        } catch (NotImplementedException) {
+            throw new PSNotSupportedException("The popup selection is unavailable and the current host does not support interactive input.");
+        }
+
+        if (selection.IsCanceled) {
+            return null;
+        }
+
+        var value = (selection.Value ?? string.Empty).Trim();
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            || number < 1
+            || number > items.Length) {
+            return null;
+        }
+
+        var item = items[number - 1];
+        return allowMultiple
+            ? new[] { item }
+            : item;
+    }
+
+    private static InputSelectionResult ReadSelectionFallback(
+        PSCmdlet cmdlet,
+        string title,
+        IReadOnlyList<string> choices) =>
+        ReadSelectionOverride is not null
+            ? ReadSelectionOverride(cmdlet, title, string.Empty, choices, null)
+            : ReadSelectionCore(cmdlet, title, string.Empty, choices, null);
+
+    private static bool TryOutGridViewSelection(
+        string title,
+        object[] items,
+        bool allowMultiple,
+        out object? selection) {
+        selection = null;
+
         try {
             using var powerShell = System.Management.Automation.PowerShell.Create(RunspaceMode.CurrentRunspace);
 
             var script = allowMultiple
                 ? "$args[0] | Out-GridView -Title $args[1] -OutputMode Multiple"
-                : "$args[0] | Out-GridView -Title $args[1] -PassThru";
+                : "$args[0] | Out-GridView -Title $args[1] -OutputMode Single";
 
             powerShell.AddScript(script)
                 .AddArgument(items)
@@ -180,18 +232,18 @@ internal static class InputOperations {
 
             var results = powerShell.Invoke();
             if (powerShell.HadErrors) {
-                return null;
+                return false;
             }
 
-            if (allowMultiple) {
-                return results.Select(static item => item.BaseObject).ToArray();
-            }
+            selection = allowMultiple
+                ? results.Select(static item => item.BaseObject).ToArray()
+                : results.Count > 0
+                    ? results[0].BaseObject
+                    : null;
 
-            return results.Count > 0
-                ? results[0].BaseObject
-                : null;
+            return true;
         } catch {
-            return null;
+            return false;
         }
     }
 }
