@@ -224,7 +224,7 @@ public sealed class CacheCommandTests {
             ps.AddParameter("Name", name);
             ps.AddParameter("CreateBlock", ScriptBlock.Create("return 'wb-content'"));
             ps.AddParameter("WriteBlock", ScriptBlock.Create(
-                $"param($p, $c) Set-Content -Path '{escapedSentinel}' -Value 'called'"));
+                $"param($p, $c) Set-Content -Path $p -Value $c; Set-Content -Path '{escapedSentinel}' -Value 'called'"));
         });
 
         Assert.That(r.ThrownException, Is.Null);
@@ -288,6 +288,60 @@ public sealed class CacheCommandTests {
 
         var ht = r.Output[0].BaseObject as Hashtable;
         Assert.That(ht!["NewCache"], Is.EqualTo("OldContent"));
+    }
+
+    [Test]
+    public void GetCachedContent_EmitsEveryParseBlockRecord() {
+        var name = $"content-parse-all-{Guid.NewGuid():N}";
+
+        var r = Invoke("Get-CachedContent", ps => {
+            ps.AddParameter("Name", name);
+            ps.AddParameter("CreateBlock", ScriptBlock.Create("return 'ignored'"));
+            ps.AddParameter("ParseBlock", ScriptBlock.Create("param($Raw) 'first'; 'second'"));
+        });
+
+        Assert.That(r.Output.Select(o => o.BaseObject), Is.EqualTo(new object[] { "first", "second" }));
+    }
+
+    [Test]
+    public void GetCachedContent_EmitsNothingForEmptyParseBlockResult() {
+        var name = $"content-parse-empty-{Guid.NewGuid():N}";
+
+        var r = Invoke("Get-CachedContent", ps => {
+            ps.AddParameter("Name", name);
+            ps.AddParameter("CreateBlock", ScriptBlock.Create("return 'ignored'"));
+            ps.AddParameter("ParseBlock", ScriptBlock.Create("param($Raw)"));
+        });
+
+        Assert.That(r.Output, Is.Empty);
+    }
+
+    [Test]
+    public void GetCachedContent_EmitsEveryJsonArrayRecord() {
+        var name = $"content-json-array-{Guid.NewGuid():N}";
+
+        var r = Invoke("Get-CachedContent", ps => {
+            ps.AddParameter("Name", name);
+            ps.AddParameter("CreateBlock", ScriptBlock.Create("return '[{\"Id\":\"a\"},{\"Id\":\"b\"}]'"));
+        });
+
+        Assert.That(r.Output, Has.Count.EqualTo(2));
+        Assert.Multiple(() => {
+            Assert.That(((Hashtable)r.Output[0].BaseObject!)["Id"], Is.EqualTo("a"));
+            Assert.That(((Hashtable)r.Output[1].BaseObject!)["Id"], Is.EqualTo("b"));
+        });
+    }
+
+    [Test]
+    public void GetCachedContent_EmitsNothingForEmptyJsonArray() {
+        var name = $"content-json-empty-{Guid.NewGuid():N}";
+
+        var r = Invoke("Get-CachedContent", ps => {
+            ps.AddParameter("Name", name);
+            ps.AddParameter("CreateBlock", ScriptBlock.Create("return '[]'"));
+        });
+
+        Assert.That(r.Output, Is.Empty);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
