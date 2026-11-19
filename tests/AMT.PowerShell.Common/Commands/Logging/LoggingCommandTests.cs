@@ -308,6 +308,46 @@ public sealed class LoggingCommandTests {
     }
 
     [Test]
+    public void FormatError_ErrorRecord_PrefersErrorDetailsMessage() {
+        var record = new ErrorRecord(new InvalidOperationException("exception"), "Test", ErrorCategory.InvalidOperation, null) {
+            ErrorDetails = new ErrorDetails("details"),
+        };
+
+        var result = Invoke(
+            "Format-Error",
+            new Dictionary<string, object?> {
+                ["ErrorRecord"] = record,
+                ["PassThru"] = SwitchParameter.Present,
+            });
+
+        var output = string.Join("\n", result.Output.Select(static value => value?.ToString()));
+
+        Assert.Multiple(() => {
+            Assert.That(output, Does.Contain("details"));
+            Assert.That(output, Does.Not.Contain("exception"));
+        });
+    }
+
+    [Test]
+    public void FormatError_ErrorRecord_FallsBackToExceptionMessage() {
+        var record = new ErrorRecord(new InvalidOperationException("boom"), "Test", ErrorCategory.InvalidOperation, null);
+
+        var result = Invoke(
+            "Format-Error",
+            new Dictionary<string, object?> {
+                ["ErrorRecord"] = record,
+                ["PassThru"] = SwitchParameter.Present,
+            });
+
+        var output = string.Join("\n", result.Output.Select(static value => value?.ToString()));
+
+        Assert.Multiple(() => {
+            Assert.That(output, Does.Contain("Message"));
+            Assert.That(output, Does.Contain("boom"));
+        });
+    }
+
+    [Test]
     public void FormatError_InvocationInfo_PassThru_ReturnsRows() {
         var invocationInfo = GetInvocationInfo();
 
@@ -380,6 +420,54 @@ public sealed class LoggingCommandTests {
             Assert.That(SideEffects, Is.EqualTo(new[] { "1", "2", "3" }));
             Assert.That(result.Errors, Is.Empty);
             Assert.That(result.Progress, Has.Count.GreaterThanOrEqualTo(1));
+        });
+    }
+
+    [Test]
+    public void InvokeProgress_HashtableItem_IsNotEnumerated() {
+        var result = Invoke(
+            "Invoke-Progress",
+            new Dictionary<string, object?> {
+                ["Activity"] = "test",
+                ["Get"] = ScriptBlock.Create("@{ Name = 'alpha' }"),
+                ["Process"] = ScriptBlock.Create($"[{SideEffectsTypeName}]::SideEffects.Add($args[0].Name)"),
+            });
+
+        Assert.Multiple(() => {
+            Assert.That(SideEffects, Is.EqualTo(new[] { "alpha" }));
+            Assert.That(result.Errors, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void InvokeProgress_NestedArray_IsPassedAsSingleItem() {
+        var result = Invoke(
+            "Invoke-Progress",
+            new Dictionary<string, object?> {
+                ["Activity"] = "test",
+                ["Get"] = ScriptBlock.Create(",@(1, 2)"),
+                ["Process"] = ScriptBlock.Create($"[{SideEffectsTypeName}]::SideEffects.Add($args[0].Count)"),
+            });
+
+        Assert.Multiple(() => {
+            Assert.That(SideEffects, Is.EqualTo(new[] { "2" }));
+            Assert.That(result.Errors, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void InvokeProgress_CustomObject_PreservesProperties() {
+        var result = Invoke(
+            "Invoke-Progress",
+            new Dictionary<string, object?> {
+                ["Activity"] = "test",
+                ["Get"] = ScriptBlock.Create("[pscustomobject]@{ Name = 'alpha' }"),
+                ["Process"] = ScriptBlock.Create($"[{SideEffectsTypeName}]::SideEffects.Add($args[0].Name)"),
+            });
+
+        Assert.Multiple(() => {
+            Assert.That(SideEffects, Is.EqualTo(new[] { "alpha" }));
+            Assert.That(result.Errors, Is.Empty);
         });
     }
 

@@ -31,7 +31,7 @@ public sealed class FormatErrorCommand : PSCmdlet {
     [ValidateNotNull]
     public InvocationInfo? InvocationInfo { get; set; }
 
-    /// <summary>The error record to format; accepts <c>ParseError</c> or any object exposing an <c>Extent</c> property.</summary>
+    /// <summary>The error record to format; accepts an <see cref="System.Management.Automation.ErrorRecord" />, <c>ParseError</c> or any object exposing an <c>Extent</c> property.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "ErrorRecord")]
     [ValidateNotNull]
     public object? ErrorRecord { get; set; }
@@ -68,7 +68,14 @@ public sealed class FormatErrorCommand : PSCmdlet {
         }
     }
 
-    private IReadOnlyList<string> BuildInvocationRows(InvocationInfo info) {
+    private IReadOnlyList<string> BuildInvocationRows(InvocationInfo info) =>
+        BuildInvocationRows(info, this.Message ?? string.Empty);
+
+    private static IReadOnlyList<string> BuildInvocationRows(InvocationInfo? info, string message) {
+        if (info is null) {
+            return BuildRows(UnknownFile, string.Empty, string.Empty, message);
+        }
+
         var file = string.IsNullOrWhiteSpace(info.ScriptName) ? UnknownFile : info.ScriptName;
         var line = info.Line?.Trim() ?? string.Empty;
         var where = FormatWhere(
@@ -76,13 +83,22 @@ public sealed class FormatErrorCommand : PSCmdlet {
             info.ScriptLineNumber,
             info.OffsetInLine,
             info.OffsetInLine + line.Length);
-        var message = this.Message ?? string.Empty;
 
         return BuildRows(file, where, line, message);
     }
 
     private static IReadOnlyList<string> BuildErrorRecordRows(object record) {
-        var message = ReadProperty(record, "Message") ?? string.Empty;
+        // ErrorRecord has no Message or Extent, so read what it does expose.
+        if (record is ErrorRecord errorRecord) {
+            var details = errorRecord.ErrorDetails?.Message;
+            var message = string.IsNullOrEmpty(details)
+                ? errorRecord.Exception?.Message ?? string.Empty
+                : details!;
+
+            return BuildInvocationRows(errorRecord.InvocationInfo, message);
+        }
+
+        var recordMessage = ReadProperty(record, "Message") ?? string.Empty;
         var extent = GetProperty(record, "Extent");
 
         var file = ReadProperty(extent, "File") ?? UnknownFile;
@@ -93,7 +109,7 @@ public sealed class FormatErrorCommand : PSCmdlet {
         var preview = ReadProperty(extent, "Text") ?? string.Empty;
 
         var where = FormatWhere(startLine, endLine, startColumn, endColumn);
-        return BuildRows(file, where, preview, message);
+        return BuildRows(file, where, preview, recordMessage);
     }
 
     private static IReadOnlyList<string> BuildRows(string file, string where, string preview, string message) {

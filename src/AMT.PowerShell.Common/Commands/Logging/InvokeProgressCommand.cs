@@ -3,9 +3,7 @@
 // for license information.
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Management.Automation;
 
@@ -120,7 +118,18 @@ public sealed class InvokeProgressCommand : PSCmdlet {
 
     private object?[] ReadItems() {
         var items = new List<object?>();
-        Flatten(this.Get.Invoke(), items);
+
+        // The pipeline already enumerates the scriptblock's output,
+        // so each result is one item. Re-walking it would split hashtables
+        // into DictionaryEntry pairs and drop nested array boundaries.
+        foreach (var result in this.Get.Invoke()) {
+            if (result is null) {
+                continue;
+            }
+
+            items.Add(KeepWrapper(result));
+        }
+
         return items.ToArray();
     }
 
@@ -147,31 +156,10 @@ public sealed class InvokeProgressCommand : PSCmdlet {
         }
     }
 
-    private static void Flatten(Collection<PSObject> results, List<object?> items) {
-        foreach (var result in results) {
-            Flatten(result?.BaseObject, items);
-        }
-    }
-
-    private static void Flatten(object? value, List<object?> items) {
-        if (value is null) {
-            return;
-        }
-
-        if (value is string) {
-            items.Add(value);
-            return;
-        }
-
-        if (value is IEnumerable enumerable) {
-            foreach (var element in enumerable) {
-                Flatten(element, items);
-            }
-
-            return;
-        }
-
-        items.Add(value);
+    private static object? KeepWrapper(PSObject result) {
+        // [pscustomobject] carries its members on the wrapper itself,
+        // so unwrapping the base object would discard every property.
+        return result.BaseObject is PSCustomObject ? result : result.BaseObject;
     }
 
     private static string UnwrapScalar(object? value) {

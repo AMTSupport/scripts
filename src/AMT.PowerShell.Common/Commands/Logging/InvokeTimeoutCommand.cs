@@ -73,9 +73,27 @@ public sealed class InvokeTimeoutCommand : PSCmdlet {
         });
 
         if (cancelled) {
+            ConsumeBufferedKey();
             this.CancelScript?.Invoke();
         } else {
             this.TimeoutScript?.Invoke();
+        }
+    }
+
+    private static void ConsumeBufferedKey() {
+        // The availability check peeks without consuming,
+        // so one keypress would cancel every later countdown.
+        // The test override has no real buffer, so leave it alone.
+        if (LoggingRuntime.ConsoleKeyAvailableOverride is not null) {
+            return;
+        }
+
+        try {
+            if (Console.KeyAvailable) {
+                Console.ReadKey(intercept: true);
+            }
+        } catch (InvalidOperationException) {
+            // No console input is available; nothing to consume.
         }
     }
 
