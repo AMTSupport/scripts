@@ -61,10 +61,10 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
         }
 
         var profiles = GetUserProfiles();
-        var loadedSids = GetLoadedSids();
 
         foreach (var profile in profiles) {
-            var wasLoaded = loadedSids.Contains(profile.Sid);
+            // Recheck per profile; a hive may be unloaded while earlier callbacks run.
+            var wasLoaded = IsHiveLoaded(profile.Sid);
             var loadedByUs = false;
 
             if (!wasLoaded) {
@@ -142,25 +142,29 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
         return profiles;
     }
 
-    private IReadOnlyCollection<string> GetLoadedSids() {
-        var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
+    // Enumerates HKEY_USERS to check whether the SID hive is currently mounted.
+    private bool IsHiveLoaded(string sid) {
         try {
             // PowerShellStandard ChildItem.Get uses string (not string[]) as first argument.
             var children = this.InvokeProvider.ChildItem.Get("Registry::HKEY_USERS", recurse: false);
 
             foreach (var item in children) {
                 var name = item.Properties["PSChildName"]?.Value as string;
-                if (!string.IsNullOrEmpty(name) && SidPattern.IsMatch(name!)) {
-                    loaded.Add(name!);
+                if (string.Equals(name, sid, StringComparison.OrdinalIgnoreCase)) {
+                    return true;
                 }
             }
         } catch {
-            // If HKEY_USERS cannot be enumerated, treat all hives as unloaded.
+            // If HKEY_USERS cannot be enumerated, treat the hive as unloaded.
         }
 
-        return loaded;
+        return false;
     }
+
+    // Resolve reg.exe from the system directory;
+    // never rely on the executable search path (CWE-426).
+    private static string RegExePath =>
+        Path.Combine(Environment.SystemDirectory, "reg.exe");
 
     private static bool TryLoadHive(string sid, string hivePath) {
         if (HiveLoaderOverride is not null) {
@@ -169,7 +173,7 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
 
         try {
             using var proc = Process.Start(new ProcessStartInfo {
-                FileName = "reg",
+                FileName = RegExePath,
                 Arguments = $"load \"HKU\\{sid}\" \"{hivePath}\"",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -200,7 +204,7 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
 
         try {
             using var proc = Process.Start(new ProcessStartInfo {
-                FileName = "reg",
+                FileName = RegExePath,
                 Arguments = $"unload \"HKU\\{sid}\"",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

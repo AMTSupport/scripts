@@ -36,11 +36,15 @@ public sealed class RemoveRegistryKeyCommand : PSCmdlet {
             return;
         }
 
+        // Escape wildcard characters,
+        // so the provider treats the value name literally.
+        var valueName = WildcardPattern.Escape(this.Key);
+
         bool valueExists;
         try {
             var props = this.InvokeProvider.Property.Get(
                 this.Path,
-                new Collection<string> { this.Key });
+                new Collection<string> { valueName });
             valueExists = props.Count > 0 && props[0].Properties[this.Key] != null;
         } catch {
             valueExists = false;
@@ -54,6 +58,6 @@ public sealed class RemoveRegistryKeyCommand : PSCmdlet {
             return;
         }
 
-        this.InvokeProvider.Property.Remove(this.Path, this.Key);
+        this.InvokeProvider.Property.Remove(this.Path, valueName);
     }
 }

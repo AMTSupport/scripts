@@ -88,7 +88,14 @@ public sealed class SetRegistryKeyCommand : PSCmdlet {
         var separators = new[] { '\\', '/' };
         var segments = registryPath.Split(separators, StringSplitOptions.RemoveEmptyEntries);
 
-        var current = segments[0]; // e.g., "HKLM:"
+        // A qualified first segment (e.g. "HKLM:") always exists.
+        // A bare one is relative to the current location and may be missing.
+        var current = segments[0];
+        if (!current.EndsWith(":", StringComparison.Ordinal)
+            && !this.InvokeProvider.Item.Exists(current)) {
+            this.InvokeProvider.Item.New(current, null, null, null);
+        }
+
         for (var i = 1; i < segments.Length; i++) {
             current = current + "\\" + segments[i];
             if (!this.InvokeProvider.Item.Exists(current)) {
