@@ -1,7 +1,7 @@
 ---
 id: Format-Error
 title: Format-Error
-description: Formats an  or  into human-readable diagnostic rows.
+description: Formats an InvocationInfo or ErrorRecord into human-readable diagnostic rows.
 keywords:
   - PowerShell
   - Help
@@ -12,7 +12,7 @@ custom_edit_url: null
 ---
 
 ## SYNOPSIS
-Formats an  or  into human-readable diagnostic rows.
+Formats an InvocationInfo or ErrorRecord into human-readable diagnostic rows.
 
 ## SYNTAX
 ### ErrorRecord
@@ -25,12 +25,6 @@ Format-Error -ErrorRecord <Object> [-Message <String>] [-PassThru] [-PreviewExtr
 
 ```powershell
 Format-Error -InvocationInfo <InvocationInfo> [-Message <String>] [-PassThru] [-PreviewExtraLines <Int32>] [-UnicodePrefix <String>] [<CommonParameters>]
-```
-
-### (All)
-
-```powershell
-Format-Error [-Message <String>] [-PassThru] [-PreviewExtraLines <Int32>] [-UnicodePrefix <String>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -50,7 +44,7 @@ Format-Error -InvocationInfo $MyInvocation -Message "Unexpected state"
 
 ### -ErrorRecord
 
-The error record to format; accepts ParseError or any object exposing an Extent property.
+The error record to format; accepts an ErrorRecord, ParseError or any object exposing an Extent property.
 
 ```yaml
 Type: Object

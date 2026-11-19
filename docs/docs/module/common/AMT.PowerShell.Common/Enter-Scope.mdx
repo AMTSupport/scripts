@@ -20,7 +20,7 @@ Enter-Scope [-ArgumentFormatter <Hashtable>] [-IgnoreParams <String[]>] [-Invoca
 ```
 
 ## DESCRIPTION
-Records the caller's  and starts an elapsed-time stopwatch for the scope. When $VerbosePreference is Continue, emits a formatted entry message showing the scope name and bound parameters. Pair with Exit-Scope to close the scope.
+Records the caller's InvocationInfo and starts an elapsed-time stopwatch for the scope. When $VerbosePreference is Continue, emits a formatted entry message showing the scope name and bound parameters. Pair with Exit-Scope to close the scope.
 
 ## EXAMPLES
 
@@ -84,7 +84,7 @@ HelpMessage: ''
 
 ### -Invocation
 
-Explicit  to record; defaults to the caller's $MyInvocation when omitted.
+Explicit InvocationInfo to record; defaults to the caller's $MyInvocation when omitted.
 
 ```yaml
 Type: InvocationInfo

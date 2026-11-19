@@ -20,7 +20,7 @@ Get-UserInput [-AllowEmpty] [-AsSecureString] [-DontSaveInputs] -Question <Strin
 ```
 
 ## DESCRIPTION
-Re-prompts until the entered value passes optional  validation and is non-empty (unless  is set). When  is set the value is returned as a  and not persisted to history.
+Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString and not persisted to history.
 
 ## EXAMPLES
 
@@ -58,7 +58,7 @@ HelpMessage: ''
 
 ### -AsSecureString
 
-Return the input as a  and suppress history saving.
+Return the input as a SecureString and suppress history saving.
 
 ```yaml
 Type: SwitchParameter
@@ -124,7 +124,7 @@ HelpMessage: ''
 
 ### -SaveInputAsUniqueHistory
 
-Save input to a prompt-specific history file keyed by a hash of  and .
+Save input to a prompt-specific history file keyed by a hash of Title and Question.
 
 ```yaml
 Type: SwitchParameter

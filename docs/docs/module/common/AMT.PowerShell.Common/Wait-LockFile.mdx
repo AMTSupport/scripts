@@ -20,7 +20,7 @@ Wait-LockFile [-LockPath] <String> [[-LockOwner] <String>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Polls until the lock is available, up to a 600-second timeout. Writes process metadata (PID, optional owner, timestamp) into the lock file. Returns the open  handle; pass it to Release-LockFile when done.
+Polls until the lock is available, up to a 600-second timeout. Writes process metadata (PID, optional owner, timestamp) into the lock file. Returns the open FileStream handle; pass it to Release-LockFile when done.
 
 ## EXAMPLES
 

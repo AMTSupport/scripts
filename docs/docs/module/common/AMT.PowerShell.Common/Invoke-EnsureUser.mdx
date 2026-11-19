@@ -20,7 +20,7 @@ Invoke-EnsureUser [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Windows-only; on non-Windows platforms the check is silently skipped. Counterpart to Invoke-EnsureAdministrator: use this where a script must not run elevated. A  or  from the P/Invoke elevation query is treated as an indeterminate soft-pass.
+Windows-only; on non-Windows platforms the check is silently skipped. Counterpart to Invoke-EnsureAdministrator: use this where a script must not run elevated. A DllNotFoundException or EntryPointNotFoundException from the P/Invoke elevation query is treated as an indeterminate soft-pass.
 
 ## EXAMPLES
 

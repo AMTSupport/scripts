@@ -20,9 +20,9 @@ Get-CachedLocation [-Name] <String> -CreateBlock <ScriptBlock> [-IsValidBlock <S
 ```
 
 ## DESCRIPTION
-Derives the cache file path from Name using String) and validates the existing file against MaxAge, IsValidBlock, or NoCache. When the file is absent or invalid it is recreated by calling CreateBlock.
+Derives the cache file path from Name using GetCachePath and validates the existing file against MaxAge, IsValidBlock, or NoCache. When the file is absent or invalid it is recreated by calling CreateBlock.
 
-Content is written as plain text via String) unless WriteBlock is supplied, which receives the cache path and raw content object as arguments.
+Content is written as plain text via WriteAllText unless WriteBlock is supplied, which receives the cache path and raw content object as arguments.
 
 The resolved cache file path is emitted to the pipeline regardless of whether the file was freshly created or already existed.
 

@@ -14,7 +14,7 @@ Usage:
     --module  Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1 \\
     --xml     src/AMT.PowerShell.Common/bin/Debug/AMT.PowerShell.Common.xml \\
     --output-mdx  docs/docs/module/common/AMT.PowerShell.Common \\
-    --output-maml src/AMT.PowerShell.Common/Module/en-US/AMT.PowerShell.Common-help.xml
+    --output-maml src/AMT.PowerShell.Common/Module/en-AU/AMT.PowerShell.Common.dll-help.xml
 """
 
 from __future__ import annotations
@@ -29,20 +29,32 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 
+def _see_text(elem) -> str:
+    """Render a <see> element as plain text."""
+    langword = elem.get("langword")
+    if langword:
+        return langword
+    cref = (elem.get("cref") or "").strip()
+    if cref:
+        # Strip member-type prefix (T: P: M:) and any method signature.
+        cref = re.sub(r"^[A-Z]:", "", cref)
+        cref = re.sub(r"\(.*\)$", "", cref)
+        if cref.startswith("!"):
+            cref = cref[1:]
+        return cref.rsplit(".", 1)[-1] if "." in cref else cref
+    return elem.text or ""
+
+
 def _inline_text(elem) -> str:
     """Concatenate text from an inline element, handling see/c/code tags."""
+    tag = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+    if tag == "see":
+        return _see_text(elem)
     result = elem.text or ""
     for child in elem:
         tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
         if tag == "see":
-            langword = child.get("langword")
-            if langword:
-                result += langword
-            else:
-                cref = child.get("cref", "")
-                # strip member-type prefix (T: P: M:) and namespace
-                cref = re.sub(r"^[A-Z]:", "", cref)
-                result += cref.rsplit(".", 1)[-1] if "." in cref else cref
+            result += _see_text(child)
         elif tag in ("c",):
             result += child.text or ""
         elif tag == "code":
@@ -58,6 +70,9 @@ def _inner_text(elem) -> str:
     """Extract block text; treat <para> as paragraph separators."""
     if elem is None:
         return ""
+    tag = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+    if tag == "see":
+        return _see_text(elem)
     paragraphs: list[str] = []
     current: str = elem.text or ""
     for child in elem:
@@ -230,7 +245,8 @@ def _all_set_names(params: dict) -> list[str]:
     names: set[str] = set()
     for p in params.values():
         for s in p.get("Sets", {}):
-            names.add(s)
+            if s != "__AllParameterSets":
+                names.add(s)
     return sorted(names) if names else ["__AllParameterSets"]
 
 
@@ -507,12 +523,13 @@ def emit_maml(commands: dict, xml_members: dict, output_path: Path) -> None:
         # Syntax
         syntax_items = build_syntax(cmd_name, params)
         lines.append("    <command:syntax>")
-        for _, _ in syntax_items:
+        for set_name, _ in syntax_items:
             lines.append("      <command:syntaxItem>")
             lines.append(f"        <maml:name>{_esc(cmd_name)}</maml:name>")
             for pname, pdata in params.items():
-                sets = pdata.get("Sets", {})
-                binding = next(iter(sets.values()), {})
+                binding = _param_in_set(pdata, set_name)
+                if binding is None:
+                    continue
                 required = "true" if binding.get("Required") else "false"
                 pos = binding.get("Position")
                 pos_str = str(pos) if pos is not None else "named"
@@ -597,7 +614,7 @@ def main() -> int:
     parser.add_argument("--module", default=str(repo_root / "Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1"))
     parser.add_argument("--xml", default=str(repo_root / "src/AMT.PowerShell.Common/bin/Debug/AMT.PowerShell.Common.xml"))
     parser.add_argument("--output-mdx", default=str(repo_root / "docs/docs/module/common/AMT.PowerShell.Common"))
-    parser.add_argument("--output-maml", default=str(repo_root / "src/AMT.PowerShell.Common/Module/en-AU/AMT.PowerShell.Common-help.xml"))
+    parser.add_argument("--output-maml", default=str(repo_root / "src/AMT.PowerShell.Common/Module/en-AU/AMT.PowerShell.Common.dll-help.xml"))
     parser.add_argument("--dump-script", default=str(repo_root / "utils/dump-module-metadata.ps1"))
     args = parser.parse_args()
 

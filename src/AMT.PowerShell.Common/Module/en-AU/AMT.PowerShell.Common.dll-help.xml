@@ -111,7 +111,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  when the user was added, or  when the user was already a member. Only works on Windows via the WinNT ADSI provider.</maml:para>
+      <maml:para>Returns true when the user was added, or false when the user was already a member. Only works on Windows via the WinNT ADSI provider.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -245,7 +245,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Compares Object and Expected using . When they are not equal a terminating  is written with the error ID AMT.Assert.Equal. An optional custom message overrides the default Object [{0}] does not equal expected value [{1}] template.</maml:para>
+      <maml:para>Compares Object and Expected using AreEqual. When they are not equal a terminating InvalidOperationException is written with the error ID AMT.Assert.Equal. An optional custom message overrides the default Object [{0}] does not equal expected value [{1}] template.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -336,7 +336,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Checks Object using . When the value is null a terminating  is written with the error ID AMT.Assert.NotNull. An optional custom message overrides the default An unexpected null value was encountered. text.</maml:para>
+      <maml:para>Checks Object using IsNotNull. When the value is null a terminating ArgumentNullException is written with the error ID AMT.Assert.NotNull. An optional custom message overrides the default An unexpected null value was encountered. text.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -414,7 +414,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Supports both single-part (MD5) and multi-part ETags. Returns  when the computed hash matches the ETag.</maml:para>
+      <maml:para>Supports both single-part (MD5) and multi-part ETags. Returns true when the computed hash matches the ETag.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -548,7 +548,7 @@
       <command:parameter required="true" pipelineInput="false" position="0" aliases="Service">
         <maml:name>Services</maml:name>
         <maml:description>
-          <maml:para>One or more service names to connect to; accepted values are ExchangeOnline, SecurityCompliance, and Graph.</maml:para>
+          <maml:para>One or more service names to connect to; accepted values are ExchangeOnline, SecurityComplience, Graph, and AzureAD.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
         <dev:type><maml:name>String[]</maml:name><maml:uri /></dev:type>
@@ -718,7 +718,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Records the caller's  and starts an elapsed-time stopwatch for the scope. When $VerbosePreference is Continue, emits a formatted entry message showing the scope name and bound parameters. Pair with Exit-Scope to close the scope.</maml:para>
+      <maml:para>Records the caller's InvocationInfo and starts an elapsed-time stopwatch for the scope. When $VerbosePreference is Continue, emits a formatted entry message showing the scope name and bound parameters. Pair with Exit-Scope to close the scope.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -762,7 +762,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>Invocation</maml:name>
         <maml:description>
-          <maml:para>Explicit  to record; defaults to the caller's $MyInvocation when omitted.</maml:para>
+          <maml:para>Explicit InvocationInfo to record; defaults to the caller's $MyInvocation when omitted.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">InvocationInfo</command:parameterValue>
         <dev:type><maml:name>InvocationInfo</maml:name><maml:uri /></dev:type>
@@ -911,7 +911,7 @@
       <command:parameter required="true" pipelineInput="false" position="0" aliases="">
         <maml:name>Types</maml:name>
         <maml:description>
-          <maml:para>Array of .NET  objects to register as type accelerators.</maml:para>
+          <maml:para>Array of .NET Type objects to register as type accelerators.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">Type[]</command:parameterValue>
         <dev:type><maml:name>Type[]</maml:name><maml:uri /></dev:type>
@@ -950,7 +950,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Iterates over files in Path that match Filter, computes the base64-encoded MD5 hash of each using , and returns the full path of the first file whose hash equals Hash. Returns nothing (no pipeline output) when no matching file is found.</maml:para>
+      <maml:para>Iterates over files in Path that match Filter, computes the base64-encoded MD5 hash of each using ComputeHash, and returns the full path of the first file whose hash equals Hash. Returns nothing (no pipeline output) when no matching file is found.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -1091,7 +1091,7 @@
       <command:verb>Format</command:verb>
       <command:noun>Error</command:noun>
       <maml:description>
-        <maml:para>Formats an  or  into human-readable diagnostic rows.</maml:para>
+        <maml:para>Formats an InvocationInfo or ErrorRecord into human-readable diagnostic rows.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
@@ -1104,10 +1104,6 @@
           <maml:name>ErrorRecord</maml:name>
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>InvocationInfo</maml:name>
-          <command:parameterValue required="true" variableLength="false">InvocationInfo</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>Message</maml:name>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -1126,36 +1122,6 @@
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Format-Error</maml:name>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>ErrorRecord</maml:name>
-          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>InvocationInfo</maml:name>
-          <command:parameterValue required="true" variableLength="false">InvocationInfo</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PreviewExtraLines</maml:name>
-          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Format-Error</maml:name>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>ErrorRecord</maml:name>
-          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="named">
           <maml:name>InvocationInfo</maml:name>
           <command:parameterValue required="true" variableLength="false">InvocationInfo</command:parameterValue>
@@ -1181,7 +1147,7 @@
       <command:parameter required="true" pipelineInput="false" position="named" aliases="">
         <maml:name>ErrorRecord</maml:name>
         <maml:description>
-          <maml:para>The error record to format; accepts ParseError or any object exposing an Extent property.</maml:para>
+          <maml:para>The error record to format; accepts an ErrorRecord, ParseError or any object exposing an Extent property.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
         <dev:type><maml:name>Object</maml:name><maml:uri /></dev:type>
@@ -1264,7 +1230,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Delegates to  for the current runspace. The formatted name reflects entry or exit style depending on -IsExit.</maml:para>
+      <maml:para>Delegates to FormatName for the current runspace. The formatted name reflects entry or exit style depending on -IsExit.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -1539,7 +1505,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Issues an HTTP HEAD request to BlobUri and returns the Content-MD5 response header as a base64-encoded string. Returns  when the header is absent. Use the result with Find-FileByHash to check whether a blob is already cached locally.</maml:para>
+      <maml:para>Issues an HTTP HEAD request to BlobUri and returns the Content-MD5 response header as a base64-encoded string. Returns null when the header is absent. Use the result with Find-FileByHash to check whether a blob is already cached locally.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -1593,8 +1559,8 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Resolves the cache file path via String), then validates the existing file against MaxAge, IsValidBlock, or NoCache. If the file is absent or invalid it is regenerated by calling CreateBlock.</maml:para>
-      <maml:para>Content is written as plain text via String) unless WriteBlock is supplied, which receives the cache path and raw content object.</maml:para>
+      <maml:para>Resolves the cache file path via GetCachePath, then validates the existing file against MaxAge, IsValidBlock, or NoCache. If the file is absent or invalid it is regenerated by calling CreateBlock.</maml:para>
+      <maml:para>Content is written as plain text via WriteAllText unless WriteBlock is supplied, which receives the cache path and raw content object.</maml:para>
       <maml:para>The cached file is then read and passed to ParseBlock if supplied; otherwise it is parsed with ConvertFrom-Json -AsHashtable and the resulting object is emitted to the pipeline.</maml:para>
     </maml:description>
     <command:syntax>
@@ -1725,8 +1691,8 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Derives the cache file path from Name using String) and validates the existing file against MaxAge, IsValidBlock, or NoCache. When the file is absent or invalid it is recreated by calling CreateBlock.</maml:para>
-      <maml:para>Content is written as plain text via String) unless WriteBlock is supplied, which receives the cache path and raw content object as arguments.</maml:para>
+      <maml:para>Derives the cache file path from Name using GetCachePath and validates the existing file against MaxAge, IsValidBlock, or NoCache. When the file is absent or invalid it is recreated by calling CreateBlock.</maml:para>
+      <maml:para>Content is written as plain text via WriteAllText unless WriteBlock is supplied, which receives the cache path and raw content object as arguments.</maml:para>
       <maml:para>The resolved cache file path is emitted to the pipeline regardless of whether the file was freshly created or already existed.</maml:para>
     </maml:description>
     <command:syntax>
@@ -1840,11 +1806,11 @@
       <command:verb>Get</command:verb>
       <command:noun>ConsoleColour</command:noun>
       <maml:description>
-        <maml:para>Returns the PSStyle ANSI foreground escape sequence for a given  value.</maml:para>
+        <maml:para>Returns the PSStyle ANSI foreground escape sequence for a given ConsoleColor value.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Maps  enum members to the corresponding $PSStyle.Foreground.* string so callers can embed colour sequences in strings without depending on the PSStyle variable directly.</maml:para>
+      <maml:para>Maps ConsoleColor enum members to the corresponding $PSStyle.Foreground.* string so callers can embed colour sequences in strings without depending on the PSStyle variable directly.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -1859,7 +1825,7 @@
       <command:parameter required="true" pipelineInput="false" position="0" aliases="">
         <maml:name>Colour</maml:name>
         <maml:description>
-          <maml:para>The  value to map to a PSStyle foreground sequence.</maml:para>
+          <maml:para>The ConsoleColor value to map to a PSStyle foreground sequence.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">ConsoleColor</command:parameterValue>
         <dev:type><maml:name>ConsoleColor</maml:name><maml:uri /></dev:type>
@@ -1907,17 +1873,9 @@
           <maml:name>ContentBytes</maml:name>
           <command:parameterValue required="true" variableLength="false">Byte[]</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>Path</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Get-ContentEncoding</maml:name>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>ContentBytes</maml:name>
-          <command:parameterValue required="true" variableLength="false">Byte[]</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="named">
           <maml:name>Path</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -1983,7 +1941,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Without , returns the full registration dictionary (a  keyed by , mirroring the legacy $Script:Events variable) as a single un-enumerated object. With , returns the matching , or nothing if that type has not been registered.</maml:para>
+      <maml:para>Without EventType, returns the full registration dictionary (a Hashtable keyed by Type, mirroring the legacy $Script:Events variable) as a single un-enumerated object. With EventType, returns the matching EventRegistration, or nothing if that type has not been registered.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -1998,7 +1956,7 @@
       <command:parameter required="false" pipelineInput="false" position="0" aliases="">
         <maml:name>EventType</maml:name>
         <maml:description>
-          <maml:para>CLR type whose  is requested; omit to return all registrations.</maml:para>
+          <maml:para>CLR type whose EventRegistration is requested; omit to return all registrations.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Type</command:parameterValue>
         <dev:type><maml:name>Type</maml:name><maml:uri /></dev:type>
@@ -2107,7 +2065,7 @@
       <command:verb>Get</command:verb>
       <command:noun>Flag</command:noun>
       <maml:description>
-        <maml:para>Returns a  instance for the specified context name.</maml:para>
+        <maml:para>Returns a Flag instance for the specified context name.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
@@ -2230,14 +2188,6 @@
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-FromBlob</maml:name>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>BaseURL</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="1">
-          <maml:name>BlobPath</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="named">
           <maml:name>CachePath</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -2267,33 +2217,6 @@
         </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="named">
           <maml:name>SasToken</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Url</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Get-FromBlob</maml:name>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>BaseURL</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="1">
-          <maml:name>BlobPath</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>CachePath</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>SasToken</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Url</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
@@ -2547,7 +2470,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Builds a path of the form $TempPath\AMT_{ScriptName}_{ResourceId}.lock. When  is omitted, the name is derived from the caller's script file or command name via MyInvocation.</maml:para>
+      <maml:para>Builds a path of the form $TempPath\AMT_{ScriptName}_{ResourceId}.lock. When ScriptName is omitted, the name is derived from the caller's script file or command name via MyInvocation.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -2749,7 +2672,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Loops until a valid selection is made or  permits an empty result. When  is set, all selected items are enumerated to the pipeline. When  is set and nothing is selected, writes $null.</maml:para>
+      <maml:para>Loops until a valid selection is made or AllowNone permits an empty result. When AllowMultiple is set, all selected items are enumerated to the pipeline. When AllowNone is set and nothing is selected, writes $null.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -2834,7 +2757,7 @@
       <command:verb>Get</command:verb>
       <command:noun>RebootFlag</command:noun>
       <maml:description>
-        <maml:para>Returns the well-known  that tracks whether a reboot is pending.</maml:para>
+        <maml:para>Returns the well-known RebootFlag that tracks whether a reboot is pending.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
@@ -2850,7 +2773,7 @@
     <command:examples>
       <command:example>
         <maml:title>--- Example 1 ---</maml:title>
-        <dev:code>$reboot = Get-RebootFlag; if ($reboot.IsSet) { Restart-Computer }</dev:code>
+        <dev:code>$reboot = Get-RebootFlag; if ($reboot.Required()) { Restart-Computer }</dev:code>
         <dev:remarks>
           <maml:para>Checks whether a reboot is pending and restarts the computer if so.</maml:para>
         </dev:remarks>
@@ -2879,7 +2802,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  if the registry path does not exist or the named value is not present under that path. Only supported on Windows.</maml:para>
+      <maml:para>Returns null if the registry path does not exist or the named value is not present under that path. Only supported on Windows.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -2996,7 +2919,7 @@
       <command:verb>Get</command:verb>
       <command:noun>RunningFlag</command:noun>
       <maml:description>
-        <maml:para>Returns the well-known  that tracks whether the script is currently executing.</maml:para>
+        <maml:para>Returns the well-known RunningFlag that tracks whether the script is currently executing.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
@@ -3204,7 +3127,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Presents a selection prompt with Yes and No choices. If the user enters an empty string on the first attempt, the  is used. Invalid input causes the prompt to repeat. Cancelling throws .</maml:para>
+      <maml:para>Presents a selection prompt with Yes and No choices. If the user enters an empty string on the first attempt, the DefaultChoice is used. Invalid input causes the prompt to repeat. Cancelling throws PipelineStoppedException.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -3345,7 +3268,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Re-prompts until the entered value passes optional  validation and is non-empty (unless  is set). When  is set the value is returned as a  and not persisted to history.</maml:para>
+      <maml:para>Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString and not persisted to history.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -3388,7 +3311,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>AsSecureString</maml:name>
         <maml:description>
-          <maml:para>Return the input as a  and suppress history saving.</maml:para>
+          <maml:para>Return the input as a SecureString and suppress history saving.</maml:para>
         </maml:description>
         <dev:type><maml:name>SwitchParameter</maml:name><maml:uri /></dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -3413,7 +3336,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>SaveInputAsUniqueHistory</maml:name>
         <maml:description>
-          <maml:para>Save input to a prompt-specific history file keyed by a hash of  and .</maml:para>
+          <maml:para>Save input to a prompt-specific history file keyed by a hash of Title and Question.</maml:para>
         </maml:description>
         <dev:type><maml:name>SwitchParameter</maml:name><maml:uri /></dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -3473,7 +3396,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Formats each choice using  before display. If the user submits an empty response on the first attempt,  is returned. When  is set and the user cancels, $null is written; otherwise cancellation throws .</maml:para>
+      <maml:para>Formats each choice using FormatChoice before display. If the user submits an empty response on the first attempt, DefaultChoice is returned. When AllowNone is set and the user cancels, $null is written; otherwise cancellation throws PipelineStoppedException.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -3947,42 +3870,12 @@
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Invoke-Debug</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Invoke-Debug</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="0">
           <maml:name>Message</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -4065,7 +3958,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Windows-only; on non-Windows platforms the check is silently skipped. Uses a P/Invoke call to query token elevation, so a  or is treated as an indeterminate soft-pass.</maml:para>
+      <maml:para>Windows-only; on non-Windows platforms the check is silently skipped. Uses a P/Invoke call to query token elevation, so a DllNotFoundException or EntryPointNotFoundException is treated as an indeterminate soft-pass.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4106,7 +3999,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Pings 8.8.8.8 to test reachability. If no connection exists and  is supplied, uses netsh wlan to add and connect a WPA2-PSK (or open) profile, then polls for up to 60 seconds. Outputs  when a connection was established by this invocation, when one was already present. Throws a terminating ConnectionError if no network can be reached. The Wi-Fi connect path is Windows-only.</maml:para>
+      <maml:para>Pings 8.8.8.8 to test reachability. If no connection exists and Name is supplied, uses netsh wlan to add and connect a WPA2-PSK (or open) profile, then polls for up to 60 seconds. Outputs true when a connection was established by this invocation, false when one was already present. Throws a terminating ConnectionError if no network can be reached. The Wi-Fi connect path is Windows-only.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4180,7 +4073,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Windows-only; on non-Windows platforms the check is silently skipped. Counterpart to Invoke-EnsureAdministrator: use this where a script must not run elevated. A  or  from the P/Invoke elevation query is treated as an indeterminate soft-pass.</maml:para>
+      <maml:para>Windows-only; on non-Windows platforms the check is silently skipped. Counterpart to Invoke-EnsureAdministrator: use this where a script must not run elevated. A DllNotFoundException or EntryPointNotFoundException from the P/Invoke elevation query is treated as an indeterminate soft-pass.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4221,7 +4114,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>When -Throw is set the message is wrapped in an  and passed to ThrowTerminatingError. Otherwise the message is suppressed when $ErrorActionPreference is SilentlyContinue or Ignore.</maml:para>
+      <maml:para>When -Throw is set the message is wrapped in an ErrorRecord and passed to ThrowTerminatingError. Otherwise the message is suppressed when $ErrorActionPreference is SilentlyContinue or Ignore.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4242,19 +4135,11 @@
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>PassThru</maml:name>
         </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>Throw</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
@@ -4270,43 +4155,6 @@
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>ErrorCategory</maml:name>
           <command:parameterValue required="false" variableLength="false">ErrorCategory</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>Throw</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Invoke-Error</maml:name>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>Caller</maml:name>
-          <command:parameterValue required="false" variableLength="false">InvocationInfo</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>CallerCmdlet</maml:name>
-          <command:parameterValue required="false" variableLength="false">PSCmdlet</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>ErrorCategory</maml:name>
-          <command:parameterValue required="false" variableLength="false">ErrorCategory</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="0">
           <maml:name>Message</maml:name>
@@ -4328,7 +4176,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>Caller</maml:name>
         <maml:description>
-          <maml:para>The caller's  used as the error target when throwing; resolved from the call stack when omitted.</maml:para>
+          <maml:para>The caller's InvocationInfo used as the error target when throwing; resolved from the call stack when omitted.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">InvocationInfo</command:parameterValue>
         <dev:type><maml:name>InvocationInfo</maml:name><maml:uri /></dev:type>
@@ -4337,7 +4185,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>CallerCmdlet</maml:name>
         <maml:description>
-          <maml:para>The  on whose behalf ThrowTerminatingError is called; defaults to this cmdlet.</maml:para>
+          <maml:para>The PSCmdlet on whose behalf ThrowTerminatingError is called; defaults to this cmdlet.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">PSCmdlet</command:parameterValue>
         <dev:type><maml:name>PSCmdlet</maml:name><maml:uri /></dev:type>
@@ -4346,7 +4194,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>ErrorCategory</maml:name>
         <maml:description>
-          <maml:para>The  to assign when -Throw is used; defaults to NotSpecified.</maml:para>
+          <maml:para>The ErrorCategory to assign when -Throw is used; defaults to NotSpecified.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">ErrorCategory</command:parameterValue>
         <dev:type><maml:name>ErrorCategory</maml:name><maml:uri /></dev:type>
@@ -4428,7 +4276,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Looks up the registered description for  and writes it as an error display message. If an  is supplied the deepest exception message is also shown. All registered exit handlers are executed before the terminating error is thrown. Pass  to suppress the terminating error (useful in tests).</maml:para>
+      <maml:para>Looks up the registered description for ExitCode and writes it as an error display message. If an ErrorRecord is supplied the deepest exception message is also shown. All registered exit handlers are executed before the terminating error is thrown. Pass DontExit to suppress the terminating error (useful in tests).</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4520,7 +4368,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Iterates every handler registered via Register-ExitHandler. Handlers marked OnlyFailure are skipped unless  is set. Debug and warning messages produced by handlers are forwarded to the calling stream.</maml:para>
+      <maml:para>Iterates every handler registered via Register-ExitHandler. Handlers marked OnlyFailure are skipped unless IsFailure is set. Debug and warning messages produced by handlers are forwarded to the calling stream.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4583,42 +4431,12 @@
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Invoke-Info</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Invoke-Info</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="0">
           <maml:name>Message</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -4931,7 +4749,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Applies Set-StrictMode -Version 3 and prints a legal disclaimer before invoking , unless suppressed via  or . Handles the QuickExit, FailedExit, and RestartScript control-flow error signals, and always invokes registered exit handlers when the run loop terminates. Bound parameters from the calling  are splatted onto .</maml:para>
+      <maml:para>Applies Set-StrictMode -Version 3 and prints a legal disclaimer before invoking Main, unless suppressed via NotStrict or HideDisclaimer. Handles the QuickExit, FailedExit, and RestartScript control-flow error signals, and always invokes registered exit handlers when the run loop terminates. Bound parameters from the calling Cmdlet are splatted onto Main.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -4956,7 +4774,7 @@
       <command:parameter required="true" pipelineInput="false" position="0" aliases="">
         <maml:name>Cmdlet</maml:name>
         <maml:description>
-          <maml:para>Calling cmdlet context; its bound parameters are splatted onto .</maml:para>
+          <maml:para>Calling cmdlet context; its bound parameters are splatted onto Main.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">PSCmdlet</command:parameterValue>
         <dev:type><maml:name>PSCmdlet</maml:name><maml:uri /></dev:type>
@@ -5137,7 +4955,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Derives the script name from the caller, builds the lock path, and waits for the lock before invoking . The lock is always released in a finally block, so it is safe even when the script block throws. Pipeline output from the script block is forwarded to the caller.</maml:para>
+      <maml:para>Derives the script name from the caller, builds the lock path, and waits for the lock before invoking ScriptBlock. The lock is always released in a finally block, so it is safe even when the script block throws. Pipeline output from the script block is forwarded to the caller.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -5226,42 +5044,12 @@
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Invoke-Verbose</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Invoke-Verbose</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="0">
           <maml:name>Message</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -5353,42 +5141,12 @@
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
         <maml:name>Invoke-Warn</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="0">
-          <maml:name>Message</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="1">
-          <maml:name>UnicodePrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-      </command:syntaxItem>
-      <command:syntaxItem>
-        <maml:name>Invoke-Warn</maml:name>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
         <command:parameter required="true" pipelineInput="false" position="0">
           <maml:name>Message</maml:name>
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
@@ -5533,36 +5291,9 @@
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Invoke-Write</maml:name>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>InformationTag</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
         <command:parameter required="false" pipelineInput="true" position="0">
           <maml:name>InputObject</maml:name>
           <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>MultiLineIndent</maml:name>
-          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PassThru</maml:name>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>PSColour</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="true" pipelineInput="false" position="named">
-          <maml:name>PSMessage</maml:name>
-          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>PSPrefix</maml:name>
-          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="false" position="named">
-          <maml:name>ShouldWrite</maml:name>
-          <command:parameterValue required="false" variableLength="false">Boolean</command:parameterValue>
         </command:parameter>
       </command:syntaxItem>
       <command:syntaxItem>
@@ -5570,10 +5301,6 @@
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>InformationTag</maml:name>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
-        </command:parameter>
-        <command:parameter required="false" pipelineInput="true" position="0">
-          <maml:name>InputObject</maml:name>
-          <command:parameterValue required="false" variableLength="false">Hashtable</command:parameterValue>
         </command:parameter>
         <command:parameter required="false" pipelineInput="false" position="named">
           <maml:name>MultiLineIndent</maml:name>
@@ -5712,7 +5439,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Creates an empty  for the given type. Must be called before Register-EventSubscription or Submit-Event can be used with that type.</maml:para>
+      <maml:para>Creates an empty EventRegistration for the given type. Must be called before Register-EventSubscription or Submit-Event can be used with that type.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -5766,7 +5493,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>The event type must have been registered with Register-Event before subscribing. Callbacks are invoked in  order (High before Normal before Low); within the same priority, dispatch order is deterministic by subscription GUID.</maml:para>
+      <maml:para>The event type must have been registered with Register-Event before subscribing. Callbacks are invoked in Priority order (High before Normal before Low); within the same priority, dispatch order is deterministic by subscription GUID.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -5789,7 +5516,7 @@
       <command:parameter required="true" pipelineInput="false" position="named" aliases="">
         <maml:name>Callback</maml:name>
         <maml:description>
-          <maml:para>Script block invoked when an event of  is dispatched; receives the event instance as its first argument.</maml:para>
+          <maml:para>Script block invoked when an event of EventType is dispatched; receives the event instance as its first argument.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="false">ScriptBlock</command:parameterValue>
         <dev:type><maml:name>ScriptBlock</maml:name><maml:uri /></dev:type>
@@ -5807,7 +5534,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>Priority</maml:name>
         <maml:description>
-          <maml:para>Dispatch priority relative to other subscribers for the same event type; defaults to .</maml:para>
+          <maml:para>Dispatch priority relative to other subscribers for the same event type; defaults to Normal.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Priority</command:parameterValue>
         <dev:type><maml:name>Priority</maml:name><maml:uri /></dev:type>
@@ -5902,7 +5629,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Handlers are stored per-runspace and executed in registration order by Invoke-Handlers and Invoke-FailedExit. Re-registering a handler with the same name overwrites the previous entry with a warning. Use  to restrict a handler to failure exits only.</maml:para>
+      <maml:para>Handlers are stored per-runspace and executed in registration order by Invoke-Handlers and Invoke-FailedExit. Re-registering a handler with the same name overwrites the previous entry with a warning. Use OnlyFailure to restrict a handler to failure exits only.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -5980,7 +5707,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Safely closes the  and deletes the file at . Both parameters are optional; null values are handled gracefully. Prefer Invoke-UnderLock for automatic acquisition and release.</maml:para>
+      <maml:para>Safely closes the LockHandle and deletes the file at LockPath. Both parameters are optional; null values are handled gracefully. Prefer Invoke-UnderLock for automatic acquisition and release.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6114,7 +5841,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  when the user was removed, or  when the user was not a member of the group. Only works on Windows via the WinNT ADSI provider.</maml:para>
+      <maml:para>Returns true when the user was removed, or false when the user was not a member of the group. Only works on Windows via the WinNT ADSI provider.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6585,7 +6312,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>The runtime type of  determines which EventRegistration is looked up. wrappers are unwrapped before dispatch. Silently no-ops when no registration exists for the type.</maml:para>
+      <maml:para>The runtime type of EventInstance determines which EventRegistration is looked up. PSObject wrappers are unwrapped before dispatch. Silently no-ops when no registration exists for the type.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6639,7 +6366,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Checks the age of the last successful sync via Get-LastSyncTime. Returns  when a resync was triggered and succeeded, when the existing sync time is within the threshold. Windows-only; requires the w32tm service to be running.</maml:para>
+      <maml:para>Checks the age of the last successful sync via Get-LastSyncTime. Returns true when a resync was triggered and succeeded, false when the existing sync time is within the threshold. Windows-only; requires the w32tm service to be running.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6696,7 +6423,7 @@
       <command:verb>Test</command:verb>
       <command:noun>IsNableRunner</command:noun>
       <maml:description>
-        <maml:para>Return  when the current session is hosted inside the N-able fmplugin.exe process.</maml:para>
+        <maml:para>Return true when the current session is hosted inside the N-able fmplugin.exe process.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
@@ -6741,7 +6468,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  on non-Windows platforms without throwing.</maml:para>
+      <maml:para>Returns false on non-Windows platforms without throwing.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6782,7 +6509,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  on non-Windows platforms without throwing. Detects Windows 11 by OS description string or build number &gt;= 22000.</maml:para>
+      <maml:para>Returns false on non-Windows platforms without throwing. Detects Windows 11 by OS description string or build number &gt;= 22000.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6823,7 +6550,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Detects the available package manager and queries it for the named package. Returns  if the package is installed,  otherwise.</maml:para>
+      <maml:para>Detects the available package manager and queries it for the named package. Returns true if the package is installed, false otherwise.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6877,7 +6604,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  when the user is a direct member of the group, otherwise . Only works on Windows via the WinNT ADSI provider.</maml:para>
+      <maml:para>Returns true when the user is a direct member of the group, otherwise false. Only works on Windows via the WinNT ADSI provider.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -6944,7 +6671,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Inspects local network interfaces for an operational adapter that is internet-capable. Returns  when such an interface exists, otherwise .</maml:para>
+      <maml:para>Inspects local network interfaces for an operational adapter that is internet-capable. Returns true when such an interface exists, otherwise false.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -7048,11 +6775,11 @@
       <command:verb>Test</command:verb>
       <command:noun>RegistryKey</command:noun>
       <maml:description>
-        <maml:para>Returns  if a registry value exists,  otherwise.</maml:para>
+        <maml:para>Returns true if a registry value exists, false otherwise.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  if the registry path itself does not exist. Only supported on Windows.</maml:para>
+      <maml:para>Returns false if the registry path itself does not exist. Only supported on Windows.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -7119,7 +6846,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  when every inferred return type is contained in ValidTypes, otherwise . When AllowNull is specified, void/null returns do not cause a failure.</maml:para>
+      <maml:para>Returns true when every inferred return type is contained in ValidTypes, otherwise false. When AllowNull is specified, void/null returns do not cause a failure.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -7294,11 +7021,11 @@
       <command:verb>Unregister</command:verb>
       <command:noun>EventSubscription</command:noun>
       <maml:description>
-        <maml:para>Remove a subscription from a registered event, returning  if it was found and removed.</maml:para>
+        <maml:para>Remove a subscription from a registered event, returning true if it was found and removed.</maml:para>
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Returns  when the event type is not registered, or no subscription with the given GUID exists. Idempotent — calling with an already-removed  returns without error.</maml:para>
+      <maml:para>Returns false when the event type is not registered, or no subscription with the given GUID exists. Idempotent — calling with an already-removed Id returns false without error.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -7441,7 +7168,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Polls until the lock is available, up to a 600-second timeout. Writes process metadata (PID, optional owner, timestamp) into the lock file. Returns the open  handle; pass it to Release-LockFile when done.</maml:para>
+      <maml:para>Polls until the lock is available, up to a 600-second timeout. Writes process metadata (PID, optional owner, timestamp) into the lock file. Returns the open FileStream handle; pass it to Release-LockFile when done.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>

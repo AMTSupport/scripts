@@ -20,7 +20,7 @@ Get-UserConfirmation [-DefaultChoice <Boolean>] -Question <String> -Title <Strin
 ```
 
 ## DESCRIPTION
-Presents a selection prompt with Yes and No choices. If the user enters an empty string on the first attempt, the  is used. Invalid input causes the prompt to repeat. Cancelling throws .
+Presents a selection prompt with Yes and No choices. If the user enters an empty string on the first attempt, the DefaultChoice is used. Invalid input causes the prompt to repeat. Cancelling throws PipelineStoppedException.
 
 ## EXAMPLES
 

@@ -20,7 +20,7 @@ Use `Invoke-{Info,Warn,Error,Verbose,Debug}` instead of PowerShell `Write` Cmdle
 - `Enter-Scope`, `Exit-Scope` (flow control)
 - `Invoke-FailedExit` (controlled exits)
 - `Test-NetworkConnection`, general utilities
-- `Get-Flag`, `Set-Flag` (idempotency)
+- `Get-Flag` returning a flag object (`$flag.Exists()`, `$flag.Set($null)`) for idempotency
 
 ### Function Template
 ```powershell
@@ -75,12 +75,13 @@ if (-not (Test-NetworkConnection)) {
 }
 
 # Idempotency with flags
-if (Get-Flag -Name 'TaskCompleted') {
+$flag = Get-Flag -Context 'TaskCompleted';
+if ($flag.Exists()) {
     Invoke-Debug 'Already completed. Skipping...';
     return;
 }
 # ... do work ...
-Set-Flag -Name 'TaskCompleted';
+$flag.Set($null);
 ```
 
 ### Brace Style

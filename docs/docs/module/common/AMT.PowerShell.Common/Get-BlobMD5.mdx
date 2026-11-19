@@ -20,7 +20,7 @@ Get-BlobMD5 [-BlobUri] <String> [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Issues an HTTP HEAD request to BlobUri and returns the Content-MD5 response header as a base64-encoded string. Returns  when the header is absent. Use the result with Find-FileByHash to check whether a blob is already cached locally.
+Issues an HTTP HEAD request to BlobUri and returns the Content-MD5 response header as a base64-encoded string. Returns null when the header is absent. Use the result with Find-FileByHash to check whether a blob is already cached locally.
 
 ## EXAMPLES
 

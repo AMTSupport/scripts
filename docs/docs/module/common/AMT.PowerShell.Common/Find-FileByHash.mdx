@@ -20,7 +20,7 @@ Find-FileByHash [-Hash] <String> [-Path] <String> [-Filter <String>] [<CommonPar
 ```
 
 ## DESCRIPTION
-Iterates over files in Path that match Filter, computes the base64-encoded MD5 hash of each using , and returns the full path of the first file whose hash equals Hash. Returns nothing (no pipeline output) when no matching file is found.
+Iterates over files in Path that match Filter, computes the base64-encoded MD5 hash of each using ComputeHash, and returns the full path of the first file whose hash equals Hash. Returns nothing (no pipeline output) when no matching file is found.
 
 ## EXAMPLES
 

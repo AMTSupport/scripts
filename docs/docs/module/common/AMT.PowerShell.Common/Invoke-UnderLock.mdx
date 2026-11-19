@@ -20,7 +20,7 @@ Invoke-UnderLock [-ResourceId] <String> [-ScriptBlock] <ScriptBlock> [[-Argument
 ```
 
 ## DESCRIPTION
-Derives the script name from the caller, builds the lock path, and waits for the lock before invoking . The lock is always released in a finally block, so it is safe even when the script block throws. Pipeline output from the script block is forwarded to the caller.
+Derives the script name from the caller, builds the lock path, and waits for the lock before invoking ScriptBlock. The lock is always released in a finally block, so it is safe even when the script block throws. Pipeline output from the script block is forwarded to the caller.
 
 ## EXAMPLES
 

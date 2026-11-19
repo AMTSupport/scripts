@@ -27,14 +27,8 @@ Invoke-Error [[-InputObject] <Hashtable>] [-Caller <InvocationInfo>] [-CallerCmd
 Invoke-Error [-Message] <String> [[-UnicodePrefix] <String>] [-Caller <InvocationInfo>] [-CallerCmdlet <PSCmdlet>] [-ErrorCategory <ErrorCategory>] [-PassThru] [-Throw] [<CommonParameters>]
 ```
 
-### (All)
-
-```powershell
-Invoke-Error [-Caller <InvocationInfo>] [-CallerCmdlet <PSCmdlet>] [-ErrorCategory <ErrorCategory>] [-PassThru] [-Throw] [<CommonParameters>]
-```
-
 ## DESCRIPTION
-When -Throw is set the message is wrapped in an  and passed to ThrowTerminatingError. Otherwise the message is suppressed when $ErrorActionPreference is SilentlyContinue or Ignore.
+When -Throw is set the message is wrapped in an ErrorRecord and passed to ThrowTerminatingError. Otherwise the message is suppressed when $ErrorActionPreference is SilentlyContinue or Ignore.
 
 ## EXAMPLES
 
@@ -50,7 +44,7 @@ Invoke-Error -Message "File not found" -Throw -ErrorCategory ObjectNotFound
 
 ### -Caller
 
-The caller's  used as the error target when throwing; resolved from the call stack when omitted.
+The caller's InvocationInfo used as the error target when throwing; resolved from the call stack when omitted.
 
 ```yaml
 Type: InvocationInfo
@@ -72,7 +66,7 @@ HelpMessage: ''
 
 ### -CallerCmdlet
 
-The  on whose behalf ThrowTerminatingError is called; defaults to this cmdlet.
+The PSCmdlet on whose behalf ThrowTerminatingError is called; defaults to this cmdlet.
 
 ```yaml
 Type: PSCmdlet
@@ -94,7 +88,7 @@ HelpMessage: ''
 
 ### -ErrorCategory
 
-The  to assign when -Throw is used; defaults to NotSpecified.
+The ErrorCategory to assign when -Throw is used; defaults to NotSpecified.
 
 ```yaml
 Type: ErrorCategory

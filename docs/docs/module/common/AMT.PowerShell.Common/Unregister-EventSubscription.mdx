@@ -1,7 +1,7 @@
 ---
 id: Unregister-EventSubscription
 title: Unregister-EventSubscription
-description: Remove a subscription from a registered event, returning  if it was found and removed.
+description: Remove a subscription from a registered event, returning true if it was found and removed.
 keywords:
   - PowerShell
   - Help
@@ -12,7 +12,7 @@ custom_edit_url: null
 ---
 
 ## SYNOPSIS
-Remove a subscription from a registered event, returning  if it was found and removed.
+Remove a subscription from a registered event, returning true if it was found and removed.
 
 ## SYNTAX
 ```powershell
@@ -20,7 +20,7 @@ Unregister-EventSubscription -EventType <Type> -Id <Guid> [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Returns  when the event type is not registered, or no subscription with the given GUID exists. Idempotent — calling with an already-removed  returns without error.
+Returns false when the event type is not registered, or no subscription with the given GUID exists. Idempotent — calling with an already-removed Id returns false without error.
 
 ## EXAMPLES
 

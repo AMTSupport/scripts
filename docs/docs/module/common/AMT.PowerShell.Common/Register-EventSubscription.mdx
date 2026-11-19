@@ -20,7 +20,7 @@ Register-EventSubscription [-EventType] <Type> -Callback <ScriptBlock> [-Priorit
 ```
 
 ## DESCRIPTION
-The event type must have been registered with Register-Event before subscribing. Callbacks are invoked in  order (High before Normal before Low); within the same priority, dispatch order is deterministic by subscription GUID.
+The event type must have been registered with Register-Event before subscribing. Callbacks are invoked in Priority order (High before Normal before Low); within the same priority, dispatch order is deterministic by subscription GUID.
 
 ## EXAMPLES
 
@@ -36,7 +36,7 @@ $id = Register-EventSubscription -EventType ([MyEvent]) -Callback { param($e) Wr
 
 ### -Callback
 
-Script block invoked when an event of  is dispatched; receives the event instance as its first argument.
+Script block invoked when an event of EventType is dispatched; receives the event instance as its first argument.
 
 ```yaml
 Type: ScriptBlock
@@ -80,7 +80,7 @@ HelpMessage: ''
 
 ### -Priority
 
-Dispatch priority relative to other subscribers for the same event type; defaults to .
+Dispatch priority relative to other subscribers for the same event type; defaults to Normal.
 
 ```yaml
 Type: Priority

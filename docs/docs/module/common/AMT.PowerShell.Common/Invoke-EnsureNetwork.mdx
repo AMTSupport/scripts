@@ -20,7 +20,7 @@ Invoke-EnsureNetwork [-Name <String>] [-Password <SecureString>] [<CommonParamet
 ```
 
 ## DESCRIPTION
-Pings 8.8.8.8 to test reachability. If no connection exists and  is supplied, uses netsh wlan to add and connect a WPA2-PSK (or open) profile, then polls for up to 60 seconds. Outputs  when a connection was established by this invocation, when one was already present. Throws a terminating ConnectionError if no network can be reached. The Wi-Fi connect path is Windows-only.
+Pings 8.8.8.8 to test reachability. If no connection exists and Name is supplied, uses netsh wlan to add and connect a WPA2-PSK (or open) profile, then polls for up to 60 seconds. Outputs true when a connection was established by this invocation, false when one was already present. Throws a terminating ConnectionError if no network can be reached. The Wi-Fi connect path is Windows-only.
 
 ## EXAMPLES
 

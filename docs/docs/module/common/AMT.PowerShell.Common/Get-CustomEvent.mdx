@@ -20,7 +20,7 @@ Get-CustomEvent [[-EventType] <Type>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Without , returns the full registration dictionary (a  keyed by , mirroring the legacy $Script:Events variable) as a single un-enumerated object. With , returns the matching , or nothing if that type has not been registered.
+Without EventType, returns the full registration dictionary (a Hashtable keyed by Type, mirroring the legacy $Script:Events variable) as a single un-enumerated object. With EventType, returns the matching EventRegistration, or nothing if that type has not been registered.
 
 ## EXAMPLES
 
@@ -45,7 +45,7 @@ Get-CustomEvent
 
 ### -EventType
 
-CLR type whose  is requested; omit to return all registrations.
+CLR type whose EventRegistration is requested; omit to return all registrations.
 
 ```yaml
 Type: Type

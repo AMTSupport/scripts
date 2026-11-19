@@ -20,7 +20,7 @@ Invoke-EnsureAdministrator [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Windows-only; on non-Windows platforms the check is silently skipped. Uses a P/Invoke call to query token elevation, so a  or is treated as an indeterminate soft-pass.
+Windows-only; on non-Windows platforms the check is silently skipped. Uses a P/Invoke call to query token elevation, so a DllNotFoundException or EntryPointNotFoundException is treated as an indeterminate soft-pass.
 
 ## EXAMPLES
 

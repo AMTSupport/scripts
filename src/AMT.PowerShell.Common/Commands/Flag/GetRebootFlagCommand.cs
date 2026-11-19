@@ -9,7 +9,7 @@ namespace AMT.PowerShell.Common.Commands;
 /// requests a system reboot and cleared after the reboot completes.
 /// </remarks>
 /// <example>
-/// <code>$reboot = Get-RebootFlag; if ($reboot.IsSet) { Restart-Computer }</code>
+/// <code>$reboot = Get-RebootFlag; if ($reboot.Required()) { Restart-Computer }</code>
 /// Checks whether a reboot is pending and restarts the computer if so.
 /// </example>
 [Cmdlet(VerbsCommon.Get, "RebootFlag")]

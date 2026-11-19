@@ -20,7 +20,7 @@ Invoke-FailedExit [-ExitCode] <Int32> [-DontExit] [-ErrorRecord <ErrorRecord>] [
 ```
 
 ## DESCRIPTION
-Looks up the registered description for  and writes it as an error display message. If an  is supplied the deepest exception message is also shown. All registered exit handlers are executed before the terminating error is thrown. Pass  to suppress the terminating error (useful in tests).
+Looks up the registered description for ExitCode and writes it as an error display message. If an ErrorRecord is supplied the deepest exception message is also shown. All registered exit handlers are executed before the terminating error is thrown. Pass DontExit to suppress the terminating error (useful in tests).
 
 ## EXAMPLES
 

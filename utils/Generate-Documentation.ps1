@@ -65,7 +65,7 @@ foreach ($Module in $Modules) {
 $CommonManifest = Join-Path $PSScriptRoot '../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1';
 $CommonXmlDoc = Join-Path $PSScriptRoot '../src/AMT.PowerShell.Common/bin/Debug/AMT.PowerShell.Common.xml';
 $CommonDocsFolder = Join-Path -Path $DocsFolder -ChildPath 'module/common';
-$MamlPath = Join-Path $PSScriptRoot '../src/AMT.PowerShell.Common/Module/en-AU/AMT.PowerShell.Common-help.xml';
+$MamlPath = Join-Path $PSScriptRoot '../src/AMT.PowerShell.Common/Module/en-AU/AMT.PowerShell.Common.dll-help.xml';
 if ((Test-Path -Path $CommonManifest -PathType Leaf) -and (Test-Path -Path $CommonXmlDoc -PathType Leaf)) {
     if (Test-Path -Path $CommonDocsFolder) {
         Remove-Item -Path $CommonDocsFolder -Recurse -Force;

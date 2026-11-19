@@ -20,7 +20,7 @@ Assert-Equal [-Object] <Object> [-Expected] <Object> [-Message <String>] [<Commo
 ```
 
 ## DESCRIPTION
-Compares Object and Expected using . When they are not equal a terminating  is written with the error ID AMT.Assert.Equal. An optional custom message overrides the default Object [{0}] does not equal expected value [{1}] template.
+Compares Object and Expected using AreEqual. When they are not equal a terminating InvalidOperationException is written with the error ID AMT.Assert.Equal. An optional custom message overrides the default Object [{0}] does not equal expected value [{1}] template.
 
 ## EXAMPLES
 

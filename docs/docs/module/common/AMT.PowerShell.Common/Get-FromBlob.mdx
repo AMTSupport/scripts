@@ -27,12 +27,6 @@ Get-FromBlob [-Url] <String> -CachePath <String> -SasToken <String> [<CommonPara
 Get-FromBlob [-BaseURL] <String> [-BlobPath] <String> -CachePath <String> -SasToken <String> [<CommonParameters>]
 ```
 
-### (All)
-
-```powershell
-Get-FromBlob -CachePath <String> -SasToken <String> [<CommonParameters>]
-```
-
 ## DESCRIPTION
 Checks the cache before downloading: computes the blob's Content-MD5 via Get-BlobMD5 and searches CachePath for an existing file with a matching hash using Find-FileByHash. Returns the existing path without re-downloading when a match is found.
 

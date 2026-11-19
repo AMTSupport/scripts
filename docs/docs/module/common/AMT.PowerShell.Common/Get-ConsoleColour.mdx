@@ -1,7 +1,7 @@
 ---
 id: Get-ConsoleColour
 title: Get-ConsoleColour
-description: Returns the PSStyle ANSI foreground escape sequence for a given  value.
+description: Returns the PSStyle ANSI foreground escape sequence for a given ConsoleColor value.
 keywords:
   - PowerShell
   - Help
@@ -12,7 +12,7 @@ custom_edit_url: null
 ---
 
 ## SYNOPSIS
-Returns the PSStyle ANSI foreground escape sequence for a given  value.
+Returns the PSStyle ANSI foreground escape sequence for a given ConsoleColor value.
 
 ## SYNTAX
 ```powershell
@@ -20,7 +20,7 @@ Get-ConsoleColour [-Colour] <ConsoleColor> [<CommonParameters>]
 ```
 
 ## DESCRIPTION
-Maps  enum members to the corresponding $PSStyle.Foreground.* string so callers can embed colour sequences in strings without depending on the PSStyle variable directly.
+Maps ConsoleColor enum members to the corresponding $PSStyle.Foreground.* string so callers can embed colour sequences in strings without depending on the PSStyle variable directly.
 
 ## EXAMPLES
 
@@ -36,7 +36,7 @@ $red = Get-ConsoleColour -Colour Red
 
 ### -Colour
 
-The  value to map to a PSStyle foreground sequence.
+The ConsoleColor value to map to a PSStyle foreground sequence.
 
 ```yaml
 Type: ConsoleColor

@@ -1,7 +1,7 @@
 ---
 id: Get-RebootFlag
 title: Get-RebootFlag
-description: Returns the well-known  that tracks whether a reboot is pending.
+description: Returns the well-known RebootFlag that tracks whether a reboot is pending.
 keywords:
   - PowerShell
   - Help
@@ -12,7 +12,7 @@ custom_edit_url: null
 ---
 
 ## SYNOPSIS
-Returns the well-known  that tracks whether a reboot is pending.
+Returns the well-known RebootFlag that tracks whether a reboot is pending.
 
 ## SYNTAX
 ```powershell
@@ -29,7 +29,7 @@ The reboot flag is a specialised flag with a fixed context. It is set when a com
 Checks whether a reboot is pending and restarts the computer if so.
 
 ```powershell
-$reboot = Get-RebootFlag; if ($reboot.IsSet) { Restart-Computer }
+$reboot = Get-RebootFlag; if ($reboot.Required()) { Restart-Computer }
 ```
 
 ## PARAMETERS

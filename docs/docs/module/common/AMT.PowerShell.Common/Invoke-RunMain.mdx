@@ -20,7 +20,7 @@ Invoke-RunMain [-Cmdlet] <PSCmdlet> [-Main] <ScriptBlock> [-HideDisclaimer] [-No
 ```
 
 ## DESCRIPTION
-Applies Set-StrictMode -Version 3 and prints a legal disclaimer before invoking , unless suppressed via  or . Handles the QuickExit, FailedExit, and RestartScript control-flow error signals, and always invokes registered exit handlers when the run loop terminates. Bound parameters from the calling  are splatted onto .
+Applies Set-StrictMode -Version 3 and prints a legal disclaimer before invoking Main, unless suppressed via NotStrict or HideDisclaimer. Handles the QuickExit, FailedExit, and RestartScript control-flow error signals, and always invokes registered exit handlers when the run loop terminates. Bound parameters from the calling Cmdlet are splatted onto Main.
 
 ## EXAMPLES
 
@@ -36,7 +36,7 @@ Invoke-RunMain -Cmdlet $PSCmdlet -Main { Write-Host 'Hello' }
 
 ### -Cmdlet
 
-Calling cmdlet context; its bound parameters are splatted onto .
+Calling cmdlet context; its bound parameters are splatted onto Main.
 
 ```yaml
 Type: PSCmdlet
