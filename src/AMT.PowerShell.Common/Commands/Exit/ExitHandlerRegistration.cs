@@ -7,10 +7,11 @@ using System.Management.Automation;
 namespace AMT.PowerShell.Common.Commands.Exit;
 
 public sealed class ExitHandlerRegistration {
-    internal ExitHandlerRegistration(string name, ScriptBlock script, bool onlyFailure) {
+    internal ExitHandlerRegistration(string name, ScriptBlock script, bool onlyFailure, long sequence) {
         this.Name = name;
         this.Script = script;
         this.OnlyFailure = onlyFailure;
+        this.Sequence = sequence;
     }
 
     public string Name { get; }
@@ -18,4 +19,8 @@ public sealed class ExitHandlerRegistration {
     public bool OnlyFailure { get; }
 
     public ScriptBlock Script { get; }
+
+    internal long Sequence { get; }
+
+    internal int Ran;
 }

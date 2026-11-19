@@ -4,7 +4,6 @@
 
 using System;
 using System.Collections;
-using System.Collections.ObjectModel;
 using System.Management.Automation;
 using AMT.PowerShell.Common.Commands.Exit;
 
@@ -59,17 +58,29 @@ public sealed class InvokeRunMainCommand : PSCmdlet {
         while (true) {
             var restart = false;
             var failure = false;
+            ErrorRecord? errorToReport = null;
+
             try {
                 this.WriteVerbose("🚀 Running main function.");
                 this.InvokeEntrypoint(this.Main, this.Cmdlet.MyInvocation.BoundParameters);
                 this.WriteInformation("Main function finished successfully.", Array.Empty<string>());
             } catch (RuntimeException exception) {
-                (restart, failure) = this.HandleEntrypointError(exception);
+                var outcome = this.HandleEntrypointError(exception);
+                restart = outcome.Restart;
+                failure = outcome.Failure;
+                errorToReport = outcome.Error;
+            } finally {
+                // Run handlers before reporting: WriteError under -ErrorAction Stop
+                // would otherwise terminate before cleanup. A fresh pass lets
+                // handlers registered during a restarted attempt run, while
+                // per-handler claims skip handlers already invoked.
+                ExitStore.BeginHandlerPass(runspace);
+                ExitHandlerRunner.Invoke(runspace, failure, this.WriteDebug, this.WriteWarning);
             }
 
-            // Mirrors the legacy teardown in Remove-FinishedModule; handlers run
-            // once per runspace even across restarts.
-            ExitHandlerRunner.Invoke(runspace, failure, this.WriteDebug, this.WriteWarning);
+            if (errorToReport is not null) {
+                this.WriteError(errorToReport);
+            }
 
             if (!restart) {
                 return;
@@ -81,29 +92,28 @@ public sealed class InvokeRunMainCommand : PSCmdlet {
 
 
     private void InvokeEntrypoint(ScriptBlock block, IDictionary? parameters) {
-        var results = parameters is { Count: > 0 }
-            ? InvokeWithSplat(block, parameters)
-            : block.Invoke();
+        // ScriptBlock.Invoke buffers all pipeline output until it returns, which
+        // would lose output written before a QuickExit/FailedExit signal. Route
+        // Main's output through a collection as it is produced and forward each item.
+        var output = new PSDataCollection<PSObject>();
+        output.DataAdded += (_, eventArgs) => {
+            for (var index = eventArgs.Index; index < output.Count; index++) {
+                this.WriteObject(output[index]);
+            }
+        };
 
-        if (results is not { Count: > 0 }) {
-            return;
-        }
-
-        foreach (var result in results) {
-            this.WriteObject(result);
-        }
-    }
-
-    // Mirrors the legacy `& $Main @Parameters` call shape: splat the caller's
-    // bound parameters onto Main as named arguments.
-    private static Collection<PSObject> InvokeWithSplat(ScriptBlock block, IDictionary parameters) {
-        var wrapper = ScriptBlock.Create("param($__main, $__parameters) & $__main @__parameters");
-        return wrapper.Invoke(block, new Hashtable(parameters));
+        // Mirrors the legacy `& $Main @Parameters` call shape: splat the caller's
+        // bound parameters onto Main as named arguments.
+        var wrapper = ScriptBlock.Create(
+            "param($__main, $__parameters, $__output) & $__main @__parameters | ForEach-Object { $__output.Add($_) }");
+        var splat = parameters is { Count: > 0 } ? new Hashtable(parameters) : new Hashtable();
+        wrapper.Invoke(block, splat, output);
     }
 
     // Restart tells the loop to run Main again; failure tells exit handlers
-    // whether the run is being torn down after an uncaught error.
-    private (bool Restart, bool Failure) HandleEntrypointError(RuntimeException exception) {
+    // whether the run is being torn down after an uncaught error. The error is
+    // returned rather than reported so the caller can set the failure flag first.
+    private (bool Restart, bool Failure, ErrorRecord? Error) HandleEntrypointError(RuntimeException exception) {
         ErrorRecord? deepest = null;
 
         // ScriptBlock.Invoke wraps terminating errors in MethodInvocationException
@@ -115,7 +125,7 @@ public sealed class InvokeRunMainCommand : PSCmdlet {
 
             var route = this.TryRouteError(error);
             if (route.Handled) {
-                return (route.Restart, false);
+                return (route.Restart, false, null);
             }
 
             deepest ??= error;
@@ -123,8 +133,7 @@ public sealed class InvokeRunMainCommand : PSCmdlet {
 
         var exitCode = exception is ParseException ? 9998 : 9999;
         EnvironmentRuntime.SetLastExitCode(this, exitCode);
-        this.WriteError(deepest ?? new ErrorRecord(exception, "RunMainError", ErrorCategory.NotSpecified, null));
-        return (false, true);
+        return (false, true, deepest ?? new ErrorRecord(exception, "RunMainError", ErrorCategory.NotSpecified, null));
     }
 
     private (bool Handled, bool Restart) TryRouteError(ErrorRecord error) {

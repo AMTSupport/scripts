@@ -83,6 +83,46 @@ public sealed class ExitCommandTests {
     }
 
     [Test]
+    public void InvokeHandlers_HandlerReentry_DoesNotInvokeHandlerAgain() {
+        using var runspace = CreateRunspace();
+        var markerFile = Path.GetTempFileName();
+        var escaped = markerFile.Replace("'", "''");
+
+        try {
+            Invoke(runspace, "Register-ExitHandler",
+                ("Name", "reentrant"),
+                ("ExitHandler", ScriptBlock.Create(
+                    $"Add-Content -Path '{escaped}' -Value 'X'; Invoke-Handlers")));
+
+            Invoke(runspace, "Invoke-Handlers");
+
+            Assert.That(File.ReadAllLines(markerFile), Is.EqualTo(new[] { "X" }));
+        } finally {
+            TryDeleteFile(markerFile);
+        }
+    }
+
+    [Test]
+    public void InvokeHandlers_RunsInRegistrationOrder() {
+        using var runspace = CreateRunspace();
+        var markerFile = Path.GetTempFileName();
+
+        try {
+            foreach (var name in new[] { "first", "second", "third" }) {
+                Invoke(runspace, "Register-ExitHandler",
+                    ("Name", name),
+                    ("ExitHandler", CreateAppendScript(markerFile, name)));
+            }
+
+            Invoke(runspace, "Invoke-Handlers");
+
+            Assert.That(File.ReadAllLines(markerFile), Is.EqualTo(new[] { "first", "second", "third" }));
+        } finally {
+            TryDeleteFile(markerFile);
+        }
+    }
+
+    [Test]
     public void InvokeHandlers_RespectsFailureFilter() {
         using var runspace = CreateRunspace();
         var markerFile = Path.GetTempFileName();

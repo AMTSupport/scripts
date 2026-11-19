@@ -11,13 +11,17 @@ internal static class ExitHandlerRunner {
     // Runs each registered handler exactly once per runspace.
     // Failure-only handlers are skipped when isFailure is false.
     internal static void Invoke(Runspace runspace, bool isFailure, Action<string> debug, Action<string> warn) {
-        if (ExitStore.AreHandlersRun(runspace)) {
+        if (!ExitStore.MarkHandlersRun(runspace)) {
             debug("Exit handlers already run, skipping...");
             return;
         }
 
         foreach (var handler in ExitStore.SnapshotHandlers(runspace)) {
             if (handler.OnlyFailure && !isFailure) {
+                continue;
+            }
+
+            if (!ExitStore.TryClaimHandler(handler)) {
                 continue;
             }
 
@@ -28,7 +32,5 @@ internal static class ExitHandlerRunner {
                 warn($"Failed to invoke exit handler '{handler.Name}': {exception.Message}");
             }
         }
-
-        ExitStore.MarkHandlersRun(runspace);
     }
 }

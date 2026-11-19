@@ -71,6 +71,40 @@ public sealed class EnvironmentCommandTests {
     }
 
     [Test]
+    public void InvokeRunMain_QuickExit_ForwardsOutputWrittenBeforeExit() {
+        using var runspace = CreateRunspace();
+
+        var result = InvokeRunMain(runspace, main: ScriptBlock.Create("'before-exit'; Invoke-QuickExit"));
+
+        Assert.Multiple(() => {
+            Assert.That(result.ThrownException, Is.Null);
+            Assert.That(result.Output.Select(o => o.ToString()), Does.Contain("before-exit"));
+        });
+    }
+
+    [Test]
+    public void InvokeRunMain_ErrorActionStop_StillRunsFailureHandlers() {
+        using var runspace = CreateRunspace();
+        ExitStore.RegisterHandler(runspace, "failure", ScriptBlock.Create("$Global:__failureHandlerRan = $true"), onlyFailure: true);
+        runspace.SessionStateProxy.SetVariable("__amtMain", ScriptBlock.Create("throw 'boom'"));
+
+        using var powerShell = System.Management.Automation.PowerShell.Create();
+        powerShell.Runspace = runspace;
+        powerShell.AddScript(@"
+            [CmdletBinding()]
+            param()
+            Invoke-RunMain -Cmdlet $PSCmdlet -Main $__amtMain -HideDisclaimer -ErrorAction Stop
+        ");
+
+        var result = InvokePowerShell(powerShell);
+
+        Assert.Multiple(() => {
+            Assert.That(result.ThrownException, Is.Not.Null);
+            Assert.That(runspace.SessionStateProxy.GetVariable("__failureHandlerRan"), Is.True);
+        });
+    }
+
+    [Test]
     public void InvokeRunMain_FailedExit_SetsLastExitCodeFromTargetObject() {
         using var runspace = CreateRunspace();
 
@@ -98,6 +132,29 @@ public sealed class EnvironmentCommandTests {
             Assert.That(result.Output.Select(o => o.ToString()), Does.Contain("restarted"));
             Assert.That(runspace.SessionStateProxy.GetVariable("__amtRestartCount"), Is.EqualTo(2));
             Assert.That(EnvironmentStore.IsRestarting(runspace), Is.False);
+        });
+    }
+
+    [Test]
+    public void InvokeRunMain_RestartScript_RunsHandlersRegisteredDuringRestartedAttempt() {
+        using var runspace = CreateRunspace();
+        runspace.SessionStateProxy.SetVariable("__amtRestartCount", 0);
+        runspace.SessionStateProxy.SetVariable("__firstHandlerRuns", 0);
+        runspace.SessionStateProxy.SetVariable("__perAttemptHandlerRuns", 0);
+        ExitStore.RegisterHandler(runspace, "first", ScriptBlock.Create("$Global:__firstHandlerRuns++"), onlyFailure: false);
+
+        var result = InvokeRunMain(
+            runspace,
+            main: ScriptBlock.Create(
+                "$Global:__amtRestartCount++; "
+                + "Register-ExitHandler -Name ('attempt' + $Global:__amtRestartCount) "
+                + "-ExitHandler { $Global:__perAttemptHandlerRuns++ }; "
+                + "if ($Global:__amtRestartCount -lt 2) { Restart-Script } else { 'restarted' }"));
+
+        Assert.Multiple(() => {
+            Assert.That(result.ThrownException, Is.Null);
+            Assert.That(runspace.SessionStateProxy.GetVariable("__firstHandlerRuns"), Is.EqualTo(1));
+            Assert.That(runspace.SessionStateProxy.GetVariable("__perAttemptHandlerRuns"), Is.EqualTo(2));
         });
     }
 
@@ -240,6 +297,7 @@ public sealed class EnvironmentCommandTests {
         initialSessionState.Commands.Add(new SessionStateCmdletEntry("Invoke-QuickExit", typeof(InvokeQuickExitCommand), null));
         initialSessionState.Commands.Add(new SessionStateCmdletEntry("Invoke-FailedExit", typeof(InvokeFailedExitCommand), null));
         initialSessionState.Commands.Add(new SessionStateCmdletEntry("Restart-Script", typeof(RestartScriptCommand), null));
+        initialSessionState.Commands.Add(new SessionStateCmdletEntry("Register-ExitHandler", typeof(RegisterExitHandlerCommand), null));
 
         var runspace = RunspaceFactory.CreateRunspace(initialSessionState);
         runspace.Open();

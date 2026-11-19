@@ -21,6 +21,7 @@ internal static class ExitStore {
         internal readonly object CodeLock = new();
         internal readonly Dictionary<string, int> CodesByDescription = new(StringComparer.OrdinalIgnoreCase);
         internal readonly Dictionary<int, string> DescriptionsByCode = new();
+        internal long HandlerSequence;
         internal int HandlersRun;
     }
 
@@ -32,20 +33,30 @@ internal static class ExitStore {
     private static ExitState State(Runspace runspace) =>
         States.GetValue(runspace, _ => new ExitState());
 
-    internal static void RegisterHandler(Runspace runspace, string name, ScriptBlock script, bool onlyFailure) =>
-        State(runspace).Handlers[name] = new ExitHandlerRegistration(name, script, onlyFailure);
+    internal static void RegisterHandler(Runspace runspace, string name, ScriptBlock script, bool onlyFailure) {
+        var state = State(runspace);
+        var sequence = Interlocked.Increment(ref state.HandlerSequence);
+        state.Handlers[name] = new ExitHandlerRegistration(name, script, onlyFailure, sequence);
+    }
 
     internal static bool Contains(Runspace runspace, string name) =>
         State(runspace).Handlers.ContainsKey(name);
 
     internal static IReadOnlyList<ExitHandlerRegistration> SnapshotHandlers(Runspace runspace) =>
-        State(runspace).Handlers.Values.ToArray();
+        State(runspace).Handlers.Values.OrderBy(handler => handler.Sequence).ToArray();
 
+    // Claims the handler pass before callbacks execute so re-entrant
+    // Invoke-Handlers calls cannot run the same handlers again.
     internal static bool MarkHandlersRun(Runspace runspace) =>
         Interlocked.Exchange(ref State(runspace).HandlersRun, 1) == 0;
 
-    internal static bool AreHandlersRun(Runspace runspace) =>
-        Volatile.Read(ref State(runspace).HandlersRun) != 0;
+    // Starts a new handler pass (e.g. after Restart-Script); handlers that
+    // already ran keep their individual claim and are still skipped.
+    internal static void BeginHandlerPass(Runspace runspace) =>
+        Interlocked.Exchange(ref State(runspace).HandlersRun, 0);
+
+    internal static bool TryClaimHandler(ExitHandlerRegistration handler) =>
+        Interlocked.Exchange(ref handler.Ran, 1) == 0;
 
     // Assigns 1001 + current-count. Reuses the existing code when the same
     // description (case-insensitive) has already been registered.
@@ -78,6 +89,7 @@ internal static class ExitStore {
             state.DescriptionsByCode.Clear();
         }
 
+        Interlocked.Exchange(ref state.HandlerSequence, 0);
         Interlocked.Exchange(ref state.HandlersRun, 0);
     }
 }
