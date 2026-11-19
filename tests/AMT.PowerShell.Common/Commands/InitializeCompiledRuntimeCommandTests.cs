@@ -95,6 +95,38 @@ public sealed class InitializeCompiledRuntimeCommandTests {
         }
     }
 
+    [Test]
+    public void InitializeCompiledRuntime_RecoversFromInterruptedExtraction() {
+        var privateModuleRoot = CreateUniqueDirectory();
+        var originalEnvironmentPath = Environment.GetEnvironmentVariable("PSModulePath");
+        const string moduleName = "PartialModule";
+        const string moduleHash = "1A2B3C";
+        var embeddedModules = new[] { BuildEmbeddedZipModule(moduleName, moduleHash, "content/module.psm1", "'from-archive'") };
+        var moduleFolder = Path.Combine(privateModuleRoot, $"{moduleName}-{moduleHash}");
+        var extractedModuleFile = Path.Combine(moduleFolder, "content", "module.psm1");
+        var readyMarkerPath = Path.Combine(moduleFolder, ".ready");
+
+        try {
+            Environment.SetEnvironmentVariable("PSModulePath", string.Empty);
+
+            // Simulate an extraction interrupted before the ready marker was written.
+            Directory.CreateDirectory(Path.GetDirectoryName(extractedModuleFile)!);
+            File.WriteAllText(extractedModuleFile, "stale-content", new UTF8Encoding(false));
+
+            var state = InvokeInitializeCompiledRuntime(embeddedModules, privateModuleRoot);
+
+            Assert.Multiple(() => {
+                Assert.That(state.PrivatePSModulePath, Does.StartWith(privateModuleRoot));
+                Assert.That(File.ReadAllText(extractedModuleFile), Is.EqualTo("'from-archive'"));
+                Assert.That(File.Exists(readyMarkerPath), Is.True);
+                Assert.That(Directory.GetFiles(moduleFolder, "*.zip", SearchOption.TopDirectoryOnly), Is.Empty);
+            });
+        } finally {
+            Environment.SetEnvironmentVariable("PSModulePath", originalEnvironmentPath);
+            TryDeleteDirectory(privateModuleRoot);
+        }
+    }
+
     private static RuntimeState InvokeInitializeCompiledRuntime(Hashtable[] embeddedModules, string? privateModuleRoot) {
         var initialSessionState = InitialSessionState.CreateDefault2();
         initialSessionState.Commands.Add(new SessionStateCmdletEntry(

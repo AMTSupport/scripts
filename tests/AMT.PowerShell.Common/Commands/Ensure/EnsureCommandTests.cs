@@ -5,7 +5,9 @@
 using System.Collections.ObjectModel;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Xml.Linq;
 using AMT.PowerShell.Common.Commands.Ensure;
 
 namespace AMT.PowerShell.Common.Tests.Commands.Ensure;
@@ -67,6 +69,59 @@ public sealed class EnsureCommandTests {
             Assert.That(result.Output[0].BaseObject, Is.TypeOf<bool>());
             Assert.That((bool)result.Output[0].BaseObject, Is.True);
         });
+    }
+
+    [Test]
+    public void InvokeEnsureNetwork_ThrowsWifiProfileFailed_WhenAddProfileFails() {
+        var delayCalled = false;
+        InvokeEnsureNetworkCommand.NetworkAvailableOverride = () => false;
+        InvokeEnsureNetworkCommand.ProcessRunnerOverride = (_, _) => 1;
+        InvokeEnsureNetworkCommand.DelayMsOverride = _ => delayCalled = true;
+
+        try {
+            InvokeCommand(
+                "Invoke-EnsureNetwork",
+                typeof(InvokeEnsureNetworkCommand),
+                ("Name", "TestNetwork"));
+            Assert.Fail("Expected CmdletInvocationException was not thrown.");
+        } catch (CmdletInvocationException ex) {
+            Assert.Multiple(() => {
+                Assert.That(
+                    ex.ErrorRecord.FullyQualifiedErrorId,
+                    Does.StartWith("AMT.Ensure.WifiProfileFailed"));
+                Assert.That(delayCalled, Is.False);
+            });
+        }
+    }
+
+    [Test]
+    public void InvokeEnsureNetwork_EscapesXmlInWifiProfile() {
+        const string name = "Corp & <Wi-Fi> \"Guest\" 'x'";
+        const string password = "p@ss<&>\"'";
+        var profilePath = Path.Combine(Path.GetTempPath(), $"amt-wifi-{Guid.NewGuid():N}.xml");
+
+        try {
+            var writeWifiProfile = typeof(InvokeEnsureNetworkCommand)
+                .GetMethod("WriteWifiProfile", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(writeWifiProfile, Is.Not.Null);
+
+            writeWifiProfile!.Invoke(null, [profilePath, name, "43", password]);
+
+            var document = XDocument.Parse(File.ReadAllText(profilePath));
+            XNamespace ns = "http://www.microsoft.com/networking/WLAN/profile/v1";
+
+            Assert.Multiple(() => {
+                Assert.That(document.Root!.Element(ns + "name")!.Value, Is.EqualTo(name));
+                Assert.That(
+                    document.Descendants(ns + "SSID").Single().Element(ns + "name")!.Value,
+                    Is.EqualTo(name));
+                Assert.That(
+                    document.Descendants(ns + "keyMaterial").Single().Value,
+                    Is.EqualTo(password));
+            });
+        } finally {
+            File.Delete(profilePath);
+        }
     }
 
     [Test]

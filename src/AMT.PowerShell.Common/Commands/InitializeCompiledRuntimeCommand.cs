@@ -108,6 +108,9 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
                 }
 
                 try {
+                    // A previous interrupted extraction leaves payload files without
+                    // .ready; clear them so the non-overwrite extraction can succeed.
+                    ClearIncompletePayload(moduleFolder);
                     File.WriteAllBytes(archivePath, archiveBytes);
                     ZipFile.ExtractToDirectory(archivePath, moduleFolder);
                     WriteReadyMarker(moduleFolder, psMajorVersion);
@@ -190,6 +193,12 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
 
             try {
                 var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+                // A peer may have finished between the pre-lock check and acquisition.
+                if (IsModuleReady(moduleFolder)) {
+                    return new ModuleLockResult(stream, lockPath, shouldSkip: true);
+                }
+
                 WriteLockMarker(stream, psMajorVersion);
                 return new ModuleLockResult(stream, lockPath, shouldSkip: false);
             } catch (IOException) {
@@ -205,6 +214,24 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
     private static bool IsModuleReady(string moduleFolder) {
         var readyPath = Path.Combine(moduleFolder, ReadyMarkerName);
         return File.Exists(readyPath) && HasExtractedContent(moduleFolder, readyPath);
+    }
+
+    private static void ClearIncompletePayload(string moduleFolder) {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(moduleFolder).ToList()) {
+            if (string.Equals(Path.GetFileName(entry), LockMarkerName, StringComparison.OrdinalIgnoreCase)) {
+                continue;
+            }
+
+            try {
+                if (Directory.Exists(entry)) {
+                    Directory.Delete(entry, recursive: true);
+                } else {
+                    File.Delete(entry);
+                }
+            } catch (IOException) {
+            } catch (UnauthorizedAccessException) {
+            }
+        }
     }
 
     private static bool HasExtractedContent(string moduleFolder, string readyPath) => Directory.EnumerateFileSystemEntries(moduleFolder)

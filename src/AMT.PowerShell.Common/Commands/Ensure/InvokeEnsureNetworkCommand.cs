@@ -95,7 +95,17 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
         try {
             WriteWifiProfile(tempFile, name, ssidHex, plainPassword);
 
-            RunNetsh($"wlan add profile filename=\"{tempFile}\"");
+            var addProfileExitCode = RunNetsh($"wlan add profile filename=\"{tempFile}\"");
+            if (addProfileExitCode != 0) {
+                this.ThrowTerminatingError(new ErrorRecord(
+                    new InvalidOperationException(
+                        $"Failed to add Wi-Fi profile '{name}' (netsh exit code {addProfileExitCode})."),
+                    "AMT.Ensure.WifiProfileFailed",
+                    ErrorCategory.InvalidOperation,
+                    name));
+                return false;
+            }
+
             RunNetsh($"wlan show profiles {name} key=clear");
             RunNetsh($"wlan connect name=\"{name}\"");
         } finally {
@@ -127,10 +137,9 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
         }
     }
 
-    private void RunNetsh(string args) {
+    private int RunNetsh(string args) {
         if (ProcessRunnerOverride is not null) {
-            ProcessRunnerOverride("netsh", args);
-            return;
+            return ProcessRunnerOverride("netsh", args);
         }
 
         using var proc = Process.Start(new ProcessStartInfo {
@@ -141,7 +150,12 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
             UseShellExecute = false,
             CreateNoWindow = true
         });
-        proc?.WaitForExit(30_000);
+
+        if (proc is null) {
+            return -1;
+        }
+
+        return proc.WaitForExit(30_000) ? proc.ExitCode : -1;
     }
 
     private void Delay(int ms) {
@@ -193,11 +207,41 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
             "<connectionType>ESS</connectionType><connectionMode>auto</connectionMode>" +
             "</WLANProfile>";
 
+        var escapedName = EscapeXml(name);
+        var escapedSsidHex = EscapeXml(ssidHex);
+
         var xml = plainPassword != null
-            ? string.Format(withPassword, name, ssidHex, plainPassword)
-            : string.Format(open, name, ssidHex);
+            ? string.Format(withPassword, escapedName, escapedSsidHex, EscapeXml(plainPassword))
+            : string.Format(open, escapedName, escapedSsidHex);
 
         File.WriteAllText(path, xml, Encoding.UTF8);
+    }
+
+    private static string EscapeXml(string value) {
+        var sb = new StringBuilder(value.Length);
+        foreach (var c in value) {
+            switch (c) {
+                case '&':
+                    sb.Append("&amp;");
+                    break;
+                case '<':
+                    sb.Append("&lt;");
+                    break;
+                case '>':
+                    sb.Append("&gt;");
+                    break;
+                case '"':
+                    sb.Append("&quot;");
+                    break;
+                case '\'':
+                    sb.Append("&apos;");
+                    break;
+                default:
+                    sb.Append(c);
+                    break;
+            }
+        }
+        return sb.ToString();
     }
 
     private static string SecureStringToString(SecureString ss) {

@@ -44,6 +44,17 @@ public sealed class AssertCommandTests {
     }
 
     [Test]
+    public void AssertEqual_DoesNotThrow_WhenBothValuesAreNull() {
+        var invocation = InvokeCommand(
+            "Assert-Equal",
+            typeof(AssertEqualCommand),
+            ("Object", null),
+            ("Expected", null));
+
+        NUnitAssert.That(invocation.HadErrors, Is.False);
+    }
+
+    [Test]
     public void AssertEqual_Throws_WhenValuesDiffer() {
         NUnitAssert.That(
             () => InvokeCommand(

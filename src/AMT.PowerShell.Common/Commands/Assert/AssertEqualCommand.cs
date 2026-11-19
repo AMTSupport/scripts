@@ -25,10 +25,12 @@ public sealed class AssertEqualCommand : PSCmdlet {
 
     /// <summary>The value under test, accepted from the pipeline.</summary>
     [Parameter(Mandatory = true, ValueFromPipeline = true, Position = 0)]
+    [AllowNull]
     public object? Object { get; set; }
 
     /// <summary>The value that <c>Object</c> must equal.</summary>
     [Parameter(Mandatory = true, Position = 1)]
+    [AllowNull]
     public object? Expected { get; set; }
 
     /// <summary>Optional error message emitted when the assertion fails; overrides the default template.</summary>
