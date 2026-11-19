@@ -17,20 +17,35 @@ namespace AMT.PowerShell.Common.Tests.Commands.Flag;
 [TestFixture]
 [NonParallelizable]
 public sealed class FlagCommandTests {
+    private string testFlagDirectory = string.Empty;
+
+    [SetUp]
+    public void SetUp() {
+        this.testFlagDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "AMT.PowerShell.Common.Tests",
+            Guid.NewGuid().ToString("N"));
+
+        Directory.CreateDirectory(this.testFlagDirectory);
+        FlagPathResolver.FlagFolderOverride = () => this.testFlagDirectory;
+    }
+
     [TearDown]
     public void TearDown() {
         RunningFlag.WarningWriterOverride = null;
         RebootFlag.LinuxUptimeFileExistsOverride = null;
         RebootFlag.LinuxUptimeReaderOverride = null;
         RebootFlag.TickCount64ProviderOverride = null;
-        RebootFlag.TickCountProviderOverride = null;
         RebootFlag.UtcNowProviderOverride = null;
+        FlagPathResolver.FlagFolderOverride = null;
+
+        TryDeleteDirectory(this.testFlagDirectory);
     }
 
     [Test]
     public void GetFlagPath_ReturnsExpectedPathAndCreatesFolder() {
         var context = $"flag-path-{Guid.NewGuid():N}";
-        var expectedFolder = Path.Combine(Path.GetTempPath(), "Flags");
+        var expectedFolder = this.testFlagDirectory;
         var expectedPath = Path.Combine(expectedFolder, $"{context}.flag");
 
         try {
@@ -86,16 +101,43 @@ public sealed class FlagCommandTests {
             flag.Remove();
             flag.Set("ignored-data");
 
-            var data = flag.GetData();
-            var isParsed = int.TryParse(data?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var currentPid);
+            var markerParts = (flag.GetData()?.ToString() ?? string.Empty).Split('|');
+            var isParsed = int.TryParse(markerParts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var currentPid);
+            var hasCreationTime = markerParts.Length > 1
+                && long.TryParse(markerParts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _);
 
             Assert.Multiple(() => {
                 Assert.That(isParsed, Is.True);
                 Assert.That(currentPid, Is.EqualTo(Environment.ProcessId));
+                Assert.That(hasCreationTime, Is.True);
                 Assert.That(flag.IsRunning(), Is.True);
             });
 
             File.WriteAllText(flag.FlagPath, int.MaxValue.ToString(CultureInfo.InvariantCulture));
+
+            Assert.Multiple(() => {
+                Assert.That(flag.IsRunning(), Is.False);
+                Assert.That(flag.Exists(), Is.False);
+            });
+        } finally {
+            flag.Remove();
+        }
+    }
+
+    [Test]
+    public void GetRunningFlag_TreatsRecycledPidAsStale() {
+        var flag = InvokeSingle<RunningFlag>("Get-RunningFlag");
+
+        try {
+            flag.Set(null);
+
+            var originalCreationTicks = DateTime.UtcNow.AddYears(-1).Ticks;
+            File.WriteAllText(
+                flag.FlagPath,
+                string.Concat(
+                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+                    "|",
+                    originalCreationTicks.ToString(CultureInfo.InvariantCulture)));
 
             Assert.Multiple(() => {
                 Assert.That(flag.IsRunning(), Is.False);
@@ -147,7 +189,7 @@ public sealed class FlagCommandTests {
     }
 
     [Test]
-    public void RebootFlag_ResolveBootTimeUtc_PrefersLinuxUptimeThenTickCount64ThenTickCount32() {
+    public void RebootFlag_ResolveBootTimeUtc_PrefersLinuxUptimeThenTickCount64ThenReturnsNull() {
         var referenceNow = new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero);
         RebootFlag.UtcNowProviderOverride = () => referenceNow;
 
@@ -165,12 +207,10 @@ public sealed class FlagCommandTests {
         var tick64BootTime = RebootFlag.ResolveBootTimeUtc();
         Assert.That(tick64BootTime, Is.EqualTo(referenceNow - TimeSpan.FromMilliseconds(60000)));
 
-        // 3) TickCount64 unavailable (e.g. MissingMemberException) -> TickCount32 fallback
+        // 3) TickCount64 unavailable (e.g. MissingMemberException) -> no boot time
         RebootFlag.TickCount64ProviderOverride = () => throw new MissingMemberException("Environment", "TickCount64");
-        RebootFlag.TickCountProviderOverride = () => 30000;
 
-        var tick32BootTime = RebootFlag.ResolveBootTimeUtc();
-        Assert.That(tick32BootTime, Is.EqualTo(referenceNow - TimeSpan.FromMilliseconds(30000)));
+        Assert.That(RebootFlag.ResolveBootTimeUtc(), Is.Null);
     }
 
     private static T InvokeSingle<T>(string commandName, IDictionary<string, object?>? parameters = null) {
@@ -218,6 +258,15 @@ public sealed class FlagCommandTests {
         try {
             if (File.Exists(path)) {
                 File.Delete(path);
+            }
+        } catch {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path) {
+        try {
+            if (Directory.Exists(path)) {
+                Directory.Delete(path, recursive: true);
             }
         } catch {
         }

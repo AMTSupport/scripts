@@ -10,15 +10,11 @@ using System.Security;
 public sealed class RebootFlag : Flag {
     private const string LinuxUptimePath = "/proc/uptime";
 
-    internal const string TickCount32FallbackWrapNote = "TickCount fallback wraps every ~49.7 days and cannot distinguish post-wrap uptime from a fresh boot.";
-
     internal static Func<bool>? LinuxUptimeFileExistsOverride { get; set; }
 
     internal static Func<string>? LinuxUptimeReaderOverride { get; set; }
 
     internal static Func<long>? TickCount64ProviderOverride { get; set; }
-
-    internal static Func<int>? TickCountProviderOverride { get; set; }
 
     internal static Func<DateTimeOffset>? UtcNowProviderOverride { get; set; }
 
@@ -27,8 +23,6 @@ public sealed class RebootFlag : Flag {
     private static readonly Func<string> DefaultLinuxUptimeReader = () => File.ReadAllText(LinuxUptimePath);
 
     private static readonly Func<long> DefaultTickCount64Provider = ResolveTickCount64ViaReflection;
-
-    private static readonly Func<int> DefaultTickCountProvider = () => Environment.TickCount;
 
     private static readonly Func<DateTimeOffset> DefaultUtcNowProvider = () => DateTimeOffset.UtcNow;
 
@@ -69,8 +63,9 @@ public sealed class RebootFlag : Flag {
 
             return utcNow - TimeSpan.FromMilliseconds(uptimeMilliseconds64);
         } catch (MissingMemberException) {
-            // Runtime lacks TickCount64.
-            // Fall back to TickCount and keep best-effort behaviour.
+            // Runtime lacks a non-wrapping tick count.
+            // Boot time is unknown, so callers keep the conservative behaviour.
+            return null;
         } catch (TargetInvocationException) {
             return null;
         } catch (TargetException) {
@@ -85,21 +80,6 @@ public sealed class RebootFlag : Flag {
             return null;
         } catch (NotSupportedException) {
             return null;
-        } catch (ArgumentOutOfRangeException) {
-            return null;
-        } catch (OverflowException) {
-            return null;
-        }
-
-        try {
-            var tickCount = TickCountProvider();
-            var uptimeMilliseconds32 = unchecked((uint)tickCount);
-
-            // TickCount fallback wraps at ~49.7 days.
-            // Post-wrap uptime cannot be distinguished from fresh boot.
-            _ = TickCount32FallbackWrapNote;
-
-            return utcNow - TimeSpan.FromMilliseconds(uptimeMilliseconds32);
         } catch (ArgumentOutOfRangeException) {
             return null;
         } catch (OverflowException) {
@@ -144,8 +124,6 @@ public sealed class RebootFlag : Flag {
     private static string LinuxUptimeReader() => (LinuxUptimeReaderOverride ?? DefaultLinuxUptimeReader).Invoke();
 
     private static long TickCount64Provider() => (TickCount64ProviderOverride ?? DefaultTickCount64Provider).Invoke();
-
-    private static int TickCountProvider() => (TickCountProviderOverride ?? DefaultTickCountProvider).Invoke();
 
     private static DateTimeOffset UtcNow() => (UtcNowProviderOverride ?? DefaultUtcNowProvider).Invoke();
 
