@@ -14,10 +14,9 @@ namespace AMT.PowerShell.Common.Tests.Commands.Windows;
 public sealed class WindowsTimeCommandTests {
     [Test]
     public void GetLastSyncTime_ReturnsUnixEpoch_WhenW32tmUnavailable() {
-        var previousPath = Environment.GetEnvironmentVariable("PATH");
-
         try {
-            Environment.SetEnvironmentVariable("PATH", string.Empty);
+            // Simulate process-start failure; PATH alone does not hide system executables on Windows.
+            GetLastSyncTimeCommand.W32tmOutputOverride = _ => null;
 
             var invocation = InvokeCommand(
                 "Get-LastSyncTime",
@@ -30,7 +29,7 @@ public sealed class WindowsTimeCommandTests {
                 Assert.That((DateTime)invocation.Results[0].BaseObject, Is.EqualTo(new DateTime(1970, 1, 1)));
             });
         } finally {
-            Environment.SetEnvironmentVariable("PATH", previousPath);
+            GetLastSyncTimeCommand.W32tmOutputOverride = null;
         }
     }
 
@@ -43,10 +42,8 @@ public sealed class WindowsTimeCommandTests {
 
     [Test]
     public void SyncTime_ReturnsFalse_WhenW32tmUnavailable() {
-        var previousPath = Environment.GetEnvironmentVariable("PATH");
-
         try {
-            Environment.SetEnvironmentVariable("PATH", string.Empty);
+            GetLastSyncTimeCommand.W32tmOutputOverride = _ => null;
 
             var invocation = InvokeCommand(
                 "Sync-Time",
@@ -60,7 +57,7 @@ public sealed class WindowsTimeCommandTests {
                 Assert.That((bool)invocation.Results[0].BaseObject, Is.False);
             });
         } finally {
-            Environment.SetEnvironmentVariable("PATH", previousPath);
+            GetLastSyncTimeCommand.W32tmOutputOverride = null;
         }
     }
 

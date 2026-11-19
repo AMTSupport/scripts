@@ -28,6 +28,9 @@ public sealed class GetLastSyncTimeCommand : PSCmdlet {
 
     protected override void ProcessRecord() => this.WriteObject(GetLastSyncTime());
 
+    // Returns the combined output, or null when the executable cannot run.
+    internal static Func<string, string?>? W32tmOutputOverride { get; set; }
+
     internal static DateTime GetLastSyncTime() {
         if (!TryRunW32tm("/query /status", out var output)) {
             return UnixEpoch;
@@ -62,6 +65,16 @@ public sealed class GetLastSyncTimeCommand : PSCmdlet {
 
     private static bool TryRunW32tm(string arguments, out string output) {
         output = string.Empty;
+
+        if (W32tmOutputOverride is not null) {
+            var overridden = W32tmOutputOverride(arguments);
+            if (overridden is null) {
+                return false;
+            }
+
+            output = overridden;
+            return true;
+        }
 
         try {
             using var process = Process.Start(new ProcessStartInfo {
