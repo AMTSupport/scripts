@@ -25,7 +25,7 @@ namespace AMT.PowerShell.Common.Commands.UsersAndAccounts;
 [OutputType(typeof(Hashtable))]
 public sealed class FormatADSIUserCommand : Cmdlet {
     /// <summary>One or more ADSI user principals to format; must have SchemaClassName "User".</summary>
-    [Parameter(Mandatory = true, Position = 0)]
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true)]
     [ValidateNotNull]
     public AdsiPrincipal[] User { get; set; } = Array.Empty<AdsiPrincipal>();
 

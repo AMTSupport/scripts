@@ -61,7 +61,13 @@ internal sealed class WinNtAdsiProvider : IAdsiProvider {
 
         var result = new List<AdsiPrincipal>();
         foreach (var member in members) {
-            result.Add(ToPrincipal(member));
+            // Members are native ADSI objects, not DirectoryEntry instances.
+            var entry = CreateEntryFromAdsObject(member);
+            try {
+                result.Add(ToPrincipal(entry));
+            } finally {
+                (entry as IDisposable)?.Dispose();
+            }
         }
 
         return result;
@@ -113,6 +119,15 @@ internal sealed class WinNtAdsiProvider : IAdsiProvider {
         } catch {
             return null;
         }
+    }
+
+    private static object CreateEntryFromAdsObject(object adsObject) {
+        var type = DirectoryEntryType.Value
+            ?? throw new PlatformNotSupportedException(
+                "System.DirectoryServices is not available on this runtime.");
+
+        return Activator.CreateInstance(type, new object[] { adsObject })
+            ?? throw new InvalidOperationException("Failed to wrap ADSI member.");
     }
 
     private static object CreateEntry(string adsiPath) {
@@ -174,7 +189,7 @@ internal sealed class WinNtAdsiProvider : IAdsiProvider {
         var searcher = Activator.CreateInstance(type, new object[] { "SELECT * FROM Win32_GroupUser" })
             ?? throw new InvalidOperationException("Failed to create Win32_GroupUser query.");
 
-        var get = type.GetMethod("Get")
+        var get = type.GetMethod("Get", Type.EmptyTypes)
             ?? throw new InvalidOperationException("ManagementObjectSearcher.Get is not available.");
 
         return get.Invoke(searcher, null) as IEnumerable ?? Array.Empty<object>();

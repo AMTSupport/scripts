@@ -24,7 +24,7 @@ namespace AMT.PowerShell.Common.Commands.UsersAndAccounts;
 [OutputType(typeof(GroupObject))]
 public sealed class GetUserGroupsCommand : Cmdlet {
     /// <summary>The user whose group memberships to enumerate; accepts an AdsiPrincipal or a user name string.</summary>
-    [Parameter(Mandatory = true, Position = 0)]
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true)]
     [ValidateNotNull]
     public object? User { get; set; }
 

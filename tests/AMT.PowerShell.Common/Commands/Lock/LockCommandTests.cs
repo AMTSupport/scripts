@@ -343,7 +343,8 @@ public sealed class LockCommandTests {
         var stopwatch = Stopwatch.StartNew();
         while (stopwatch.Elapsed < timeout) {
             var state = powerShell.InvocationStateInfo.State;
-            if (state is not (PSInvocationState.NotStarted or PSInvocationState.Running)) {
+            // Return once the pipeline has started; Running covers the blocked cmdlet.
+            if (state is not PSInvocationState.NotStarted) {
                 return true;
             }
 

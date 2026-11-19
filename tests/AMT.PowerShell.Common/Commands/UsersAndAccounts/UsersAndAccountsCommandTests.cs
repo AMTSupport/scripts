@@ -233,6 +233,42 @@ public sealed class UsersAndAccountsCommandTests {
         });
     }
 
+    // ── Pipeline binding ────────────────────────────────────────────────────
+
+    [Test]
+    public void GetMembersOfGroup_AcceptsGroupFromPipeline() {
+        var group = Principal("Admins", "Group");
+        var member = Principal("localadmin", "User");
+        _provider.Groups.Add(group);
+        _provider.Users.Add(member);
+        _provider.Membership.Add(Key(group, member));
+
+        var invocation = InvokePiped("Admins", "Get-MembersOfGroup");
+
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.False);
+            var names = invocation.Results.Select(r => ((AdsiPrincipal)r.BaseObject).Name).ToArray();
+            Assert.That(names, Is.EquivalentTo(new[] { "localadmin" }));
+        });
+    }
+
+    [Test]
+    public void GetUserGroups_AcceptsUserFromPipeline() {
+        var group = Principal("Admins", "Group");
+        var user = Principal("localadmin", "User");
+        _provider.Groups.Add(group);
+        _provider.Users.Add(user);
+        _provider.Membership.Add(Key(group, user));
+
+        var invocation = InvokePiped("TESTDOMAIN/localadmin", "Get-UserGroups");
+
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.False);
+            var names = invocation.Results.Select(r => ((GroupObject)r.BaseObject).Name).ToArray();
+            Assert.That(names, Is.EquivalentTo(new[] { "Admins" }));
+        });
+    }
+
     // ── Format-ADSIUser name/domain extraction ──────────────────────────────
 
     [Test]
@@ -269,6 +305,20 @@ public sealed class UsersAndAccountsCommandTests {
         Assert.Multiple(() => {
             Assert.That(invocation.HadErrors, Is.True);
             Assert.That(invocation.Results, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void FormatADSIUser_AcceptsUserFromPipeline() {
+        var user = Principal("localadmin", "User", path: "WinNT://TESTDOMAIN/localadmin");
+
+        var invocation = InvokePiped(user, "Format-ADSIUser");
+
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.False);
+            var result = (Hashtable)invocation.Results.Single().BaseObject;
+            Assert.That(result["Name"], Is.EqualTo("localadmin"));
+            Assert.That(result["Domain"], Is.EqualTo("TESTDOMAIN"));
         });
     }
 
@@ -328,6 +378,35 @@ public sealed class UsersAndAccountsCommandTests {
     }
 
     private static CommandResult InvokeCommand(string commandName, params (string Name, object? Value)[] parameters) {
+        using var runspace = CreateRunspace();
+        using var ps = System.Management.Automation.PowerShell.Create();
+        ps.Runspace = runspace;
+        ps.AddCommand(commandName);
+
+        foreach (var (name, value) in parameters) {
+            ps.AddParameter(name, value);
+        }
+
+        var results = ps.Invoke();
+        var errors = ps.Streams.Error.Select(e => e.ToString()).ToArray();
+        return new CommandResult(results, ps.HadErrors, errors);
+    }
+
+    private static CommandResult InvokePiped(object input, string commandName) {
+        using var runspace = CreateRunspace();
+
+        using var ps = System.Management.Automation.PowerShell.Create();
+        ps.Runspace = runspace;
+        ps.AddCommand("Write-Output")
+            .AddParameter("InputObject", input)
+            .AddCommand(commandName);
+
+        var results = ps.Invoke();
+        var errors = ps.Streams.Error.Select(e => e.ToString()).ToArray();
+        return new CommandResult(results, ps.HadErrors, errors);
+    }
+
+    private static Runspace CreateRunspace() {
         var iss = InitialSessionState.CreateDefault2();
         iss.Commands.Add(new SessionStateCmdletEntry("Get-User", typeof(GetUserCommand), null));
         iss.Commands.Add(new SessionStateCmdletEntry("Get-UserGroups", typeof(GetUserGroupsCommand), null));
@@ -340,20 +419,9 @@ public sealed class UsersAndAccountsCommandTests {
         iss.Commands.Add(new SessionStateCmdletEntry("Get-GroupByInputOrName", typeof(GetGroupByInputOrNameCommand), null));
         iss.Commands.Add(new SessionStateCmdletEntry("Get-UserByInputOrName", typeof(GetUserByInputOrNameCommand), null));
 
-        using var runspace = RunspaceFactory.CreateRunspace(iss);
+        var runspace = RunspaceFactory.CreateRunspace(iss);
         runspace.Open();
-
-        using var ps = System.Management.Automation.PowerShell.Create();
-        ps.Runspace = runspace;
-        ps.AddCommand(commandName);
-
-        foreach (var (name, value) in parameters) {
-            ps.AddParameter(name, value);
-        }
-
-        var results = ps.Invoke();
-        var errors = ps.Streams.Error.Select(e => e.ToString()).ToArray();
-        return new CommandResult(results, ps.HadErrors, errors);
+        return runspace;
     }
 
     private sealed class FakeProvider : IAdsiProvider {
