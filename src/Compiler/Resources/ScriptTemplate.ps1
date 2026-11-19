@@ -231,14 +231,19 @@ begin {
         throw "Failed to initialize compiled runtime: $($_.Exception.Message)";
     }
 
-    if ($null -ne $Local:RuntimeState) {
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'OriginalPSModulePath') { $Script:OriginalPSModulePath = $Local:RuntimeState.OriginalPSModulePath; }
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'ScriptPath') { $Script:ScriptPath = $Local:RuntimeState.ScriptPath; }
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'TransientScriptPath') { $Script:TransientScriptPath = $Local:RuntimeState.TransientScriptPath; }
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'PrivatePSModulePath') { $Local:PrivatePSModulePath = $Local:RuntimeState.PrivatePSModulePath; }
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'RuntimeModulePath') { $Local:RuntimeModulePath = $Local:RuntimeState.RuntimeModulePath; }
-        if ($Local:RuntimeState.PSObject.Properties.Name -contains 'RuntimeModuleFolderPath') { $Local:RuntimeModuleFolderPath = $Local:RuntimeState.RuntimeModuleFolderPath; }
+    if ($null -eq $Local:RuntimeState) {
+        throw "Initialize-AMTCompiledRuntime returned no runtime state for module '$Local:RuntimeModuleName'.";
     }
+
+    if (($Local:RuntimeState.PSObject.Properties.Name -notcontains 'ScriptPath') -or [String]::IsNullOrWhiteSpace($Local:RuntimeState.ScriptPath)) {
+        throw "Runtime state from module '$Local:RuntimeModuleName' is missing a valid 'ScriptPath'.";
+    }
+
+    if ($Local:RuntimeState.PSObject.Properties.Name -contains 'OriginalPSModulePath') { $Script:OriginalPSModulePath = $Local:RuntimeState.OriginalPSModulePath; }
+    if ($Local:RuntimeState.PSObject.Properties.Name -contains 'ScriptPath') { $Script:ScriptPath = $Local:RuntimeState.ScriptPath; }
+    if ($Local:RuntimeState.PSObject.Properties.Name -contains 'TransientScriptPath') { $Script:TransientScriptPath = $Local:RuntimeState.TransientScriptPath; }
+    if ($Local:RuntimeState.PSObject.Properties.Name -contains 'PrivatePSModulePath') { $Local:PrivatePSModulePath = $Local:RuntimeState.PrivatePSModulePath; }
+    if ($Local:RuntimeState.PSObject.Properties.Name -contains 'RuntimeModuleFolderPath') { $Local:RuntimeModuleFolderPath = $Local:RuntimeState.RuntimeModuleFolderPath; }
 } finally {
     if ($null -ne $Local:RuntimeImportedModule) {
         Remove-Module -ModuleInfo $Local:RuntimeImportedModule -Force -ErrorAction SilentlyContinue;

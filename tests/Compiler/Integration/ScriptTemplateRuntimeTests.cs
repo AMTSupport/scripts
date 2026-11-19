@@ -17,7 +17,7 @@ public sealed class ScriptTemplateRuntimeTests {
     private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
 
     [Test]
-    public async Task GeneratedScript_ExecutesNestedCommonCalls_WithRuntimeModuleOnlyBootstrap() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_ExecutesNestedCommonCalls_WithRuntimeModuleOnlyBootstrap() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -44,10 +44,10 @@ public sealed class ScriptTemplateRuntimeTests {
             Assert.That(result.ExitCode, Is.EqualTo(0), FormatResult(result));
             Assert.That(result.StandardOutput, Does.Contain("nested-common"), FormatResult(result));
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_LocalModuleImportsRuntimeModule_ResolvesAtRuntime() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_LocalModuleImportsRuntimeModule_ResolvesAtRuntime() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -76,10 +76,10 @@ public sealed class ScriptTemplateRuntimeTests {
             Assert.That(result.ExitCode, Is.EqualTo(0), FormatResult(result));
             Assert.That(result.StandardOutput, Does.Contain("child-common"), FormatResult(result));
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_ConcurrentRuns_WriteUtf8ModuleOnceAndLeaveReadyMarker() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_ConcurrentRuns_WriteUtf8ModuleOnceAndLeaveReadyMarker() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -117,10 +117,10 @@ public sealed class ScriptTemplateRuntimeTests {
             Assert.That(File.Exists(readyPath), Is.True);
             Assert.That(Directory.GetFiles(modulesRoot, "*.lock", SearchOption.TopDirectoryOnly), Is.Empty);
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_ConcurrentRuns_ExpandZipModuleOnceAndLeaveReadyMarker() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_ConcurrentRuns_ExpandZipModuleOnceAndLeaveReadyMarker() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -157,10 +157,10 @@ public sealed class ScriptTemplateRuntimeTests {
             Assert.That(extractedFiles.Any(path => Path.GetFileName(path).StartsWith("PSReadLine-", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase)), Is.True);
             Assert.That(Directory.GetFiles(modulesRoot, "*.lock", SearchOption.TopDirectoryOnly), Is.Empty);
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_ConcurrentRuns_WithChainedLocalAndRemoteModules_ValidatesExportAndLockBehavior() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_ConcurrentRuns_WithChainedLocalAndRemoteModules_ValidatesExportAndLockBehavior() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -269,10 +269,10 @@ $(Invoke-LogInfo 'All-Exports-Work')
             Assert.That(File.Exists(Path.Combine(pkgMgmtDirResolved, ".ready")), Is.True);
             Assert.That(Directory.GetFiles(modulesRoot, "*.lock", SearchOption.TopDirectoryOnly), Is.Empty);
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WhenReadyMarkerMissingButModuleExists_RebuildsUtf8Module() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WhenReadyMarkerMissingButModuleExists_RebuildsUtf8Module() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -310,10 +310,10 @@ $(Invoke-LogInfo 'All-Exports-Work')
             Assert.That(rebuiltContent, Does.Contain("Rebuilt-Child"));
             Assert.That(rebuiltContent, Does.Not.Contain("throw 'stale'"));
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_CompleteModuleLock_LeavesZipFolderUnreadyOnFailedOperation() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_CompleteModuleLock_LeavesZipFolderUnreadyOnFailedOperation() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -350,10 +350,10 @@ if (Test-Path $readyPath) { throw '.ready created after failed operation' }
             Assert.That(File.Exists(Path.Combine(moduleDirectory, ".ready")), Is.False);
             Assert.That(File.Exists(Path.Combine(moduleDirectory, "partial.txt")), Is.True);
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WhenReadyMarkerExistsButZipFolderEmpty_RebuildsModule() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WhenReadyMarkerExistsButZipFolderEmpty_RebuildsModule() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -392,10 +392,10 @@ if (Test-Path $readyPath) { throw '.ready created after failed operation' }
             Assert.That(extractedFiles, Is.Not.Empty);
             Assert.That(extractedFiles.Any(path => Path.GetFileName(path).StartsWith("PSReadLine-", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase)), Is.True);
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WithWrapper_CapturesNonTerminatingErrors() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WithWrapper_CapturesNonTerminatingErrors() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -411,10 +411,10 @@ if (Test-Path $readyPath) { throw '.ready created after failed operation' }
             Assert.That(result.ExitCode, Is.EqualTo(0), FormatResult(result));
             Assert.That(result.StandardError, Does.Contain("captured-non-terminating"));
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WithWrapper_PassesThroughMixedOutput() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WithWrapper_PassesThroughMixedOutput() {
         // Regression: wrapper must correctly multiplex stdout (1), info stream (6),
         // and captured non-terminating errors (2) in a single run.
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
@@ -437,10 +437,10 @@ Write-Error 'err-msg'"
             Assert.That(result.StandardOutput, Does.Contain("info-msg"), "info stream goes to stdout in child process.");
             Assert.That(result.StandardError, Does.Contain("err-msg"), "non-terminating Write-Error must appear in stderr.");
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WithWrapper_CapturesTaggedInfoStreamError() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WithWrapper_CapturesTaggedInfoStreamError() {
         // Regression: Invoke-Error -> Write-Information with tag 'AMT.ErrorDisplay' via info stream 6.
         // Wrapper did only 2>&1, missing stream 6. Fix: 6>&1 + capture tagged info records.
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
@@ -515,10 +515,10 @@ Invoke-Error 'tagged-info-stream-err'
             Assert.That(result.StandardError, Does.Contain("tagged-info-stream-err"),
                 "Tagged info-stream error from Invoke-Error must appear in stderr.");
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WithWrapper_CapturesTaggedInfoStreamTerminatingError() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WithWrapper_CapturesTaggedInfoStreamTerminatingError() {
         // Regression: Invoke-Error -Throw goes to error stream 2, caught by wrapper try/catch.
         // Wrapper must re-emit the terminating error text into stderr.
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
@@ -593,10 +593,10 @@ Invoke-Error 'tagged-info-stream-term-err' -Throw
             Assert.That(result.StandardError, Does.Contain("tagged-info-stream-term-err"),
                 "Terminating error from Invoke-Error -Throw must appear in stderr.");
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_WithWrapper_CapturesTerminatingErrorDetail() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_WithWrapper_CapturesTerminatingErrorDetail() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -613,10 +613,10 @@ Invoke-Error 'tagged-info-stream-term-err' -Throw
             Assert.That(result.StandardError, Does.Contain("boom-terminating"));
             Assert.That(result.StandardError, Does.Not.Contain("Caught terminating error"));
         });
-    });
+    }
 
     [Test]
-    public async Task GeneratedScript_UnicodeLocalModulePreservesOutputAndExtractedBytes() => await InvokeWithInjectedModuleOptOut(async () => {
+    public async Task GeneratedScript_UnicodeLocalModulePreservesOutputAndExtractedBytes() {
         var sourceRoot = TestUtils.GenerateUniqueDirectory();
         var outputRoot = TestUtils.GenerateUniqueDirectory();
         var programDataRoot = TestUtils.GenerateUniqueDirectory();
@@ -658,7 +658,7 @@ Export-ModuleMember -Function Get-UnicodePayload
             Assert.That(generatedScript, Does.Match("['\"]?[A-Za-z0-9+/=]+['\"]?"));
             Assert.That(extractedText, Does.Contain("📦-🗑️-🔄-Ω"));
         });
-    });
+    }
 
     private static string FindRepositoryRoot() {
         var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
@@ -672,8 +672,6 @@ Export-ModuleMember -Function Get-UnicodePayload
 
         throw new DirectoryNotFoundException("Could not locate the repository root.");
     }
-
-    private static Task InvokeWithInjectedModuleOptOut(Func<Task> action) => action();
 
     private static async Task<string> CompileScriptToOutput(string sourceRoot, string outputRoot, string scriptPath) {
 

@@ -41,6 +41,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Compiler\Compiler.csproj" />
+    <!-- Build ordering only: the module must exist before the runtime tests read its manifest. -->
+    <ProjectReference
+      Include="..\..\src\AMT.PowerShell.Common\AMT.PowerShell.Common.csproj"
+      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

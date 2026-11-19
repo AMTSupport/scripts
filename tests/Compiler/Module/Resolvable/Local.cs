@@ -84,6 +84,40 @@ public class LocalModuleTests {
     }
 
     [Test]
+    public void GetModuleMatchFor_PlainNameOnlyRequirement_ReturnsSame() {
+        var moduleSpec = TestUtils.GetModuleSpecFromContent("function Invoke-Thing {}");
+        var module = new ResolvableLocalModule(moduleSpec);
+
+        var match = module.GetModuleMatchFor(new ModuleSpec(moduleSpec.Name));
+
+        Assert.That(match, Is.EqualTo(ModuleMatch.Same));
+    }
+
+    [Test]
+    public void GetModuleMatchFor_PlainVersionedRequirement_ReturnsLooser() {
+        var moduleSpec = TestUtils.GetModuleSpecFromContent("function Invoke-Thing {}");
+        var module = new ResolvableLocalModule(moduleSpec);
+
+        Assert.Multiple(() => {
+            var minimumVersion = module.GetModuleMatchFor(new ModuleSpec(moduleSpec.Name, minimumVersion: new Version(1, 0, 0)));
+            var requiredVersion = module.GetModuleMatchFor(new ModuleSpec(moduleSpec.Name, requiredVersion: new Version(1, 0, 0)));
+
+            Assert.That(minimumVersion, Is.EqualTo(ModuleMatch.Looser));
+            Assert.That(requiredVersion, Is.EqualTo(ModuleMatch.Looser));
+        });
+    }
+
+    [Test]
+    public void GetModuleMatchFor_PlainDifferentName_ReturnsNone() {
+        var moduleSpec = TestUtils.GetModuleSpecFromContent("function Invoke-Thing {}");
+        var module = new ResolvableLocalModule(moduleSpec);
+
+        var match = module.GetModuleMatchFor(new ModuleSpec($"{moduleSpec.Name}-Other"));
+
+        Assert.That(match, Is.EqualTo(ModuleMatch.None));
+    }
+
+    [Test]
     public async Task ResolveRequirements_NormalisesWindowsSeparators() {
         var root = Path.Combine(TestContext.CurrentContext.WorkDirectory, "LocalModulePathSep");
         var commonDir = Path.Combine(root, "common");

@@ -912,6 +912,9 @@
         "resolved": "10.0.14",
         "contentHash": "36lKUJkVFCsj/S6ScqSRBcqXzupEE3iFKwVt3Py+VqaZ9LW21ttJ7IXspeyYP/5C6ixqnERNzu/5SplefpvPlw=="
       },
+      "amt.powershell.common": {
+        "type": "Project"
+      },
       "compiler": {
         "type": "Project",
         "dependencies": {
