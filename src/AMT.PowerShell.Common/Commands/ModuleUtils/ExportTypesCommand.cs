@@ -23,8 +23,12 @@ namespace AMT.PowerShell.Common.Commands.ModuleUtils;
 /// </example>
 [Cmdlet(VerbsData.Export, "Types")]
 public sealed class ExportTypesCommand : PSCmdlet {
-    private const string ExportedTypesName = "__amt_exported_types";
-    private const string AcceleratorsTypeName = "__amt_type_accelerators";
+    private const string CleanupName = "__amt_exported_types_cleanup";
+
+    // Type accelerators are process-wide, so synchronise the check/registration
+    // pair and record which invocation currently owns each accelerator name.
+    private static readonly object SyncRoot = new();
+    private static readonly Dictionary<string, Guid> RegistrationOwners = new();
 
     /// <summary>Array of .NET <see cref="Type"/> objects to register as type accelerators.</summary>
     [Parameter(Mandatory = true, Position = 0)]
@@ -49,36 +53,45 @@ public sealed class ExportTypesCommand : PSCmdlet {
             return;
         }
 
-        var accelerators = TypeAccelerators.Get();
+        var registered = new List<string>(this.Types.Length);
+        var token = Guid.NewGuid();
 
-        if (!this.Clobber) {
+        lock (SyncRoot) {
+            var accelerators = TypeAccelerators.Get();
+
+            if (!this.Clobber) {
+                foreach (var type in this.Types) {
+                    var name = type.FullName;
+                    if (name is null || !accelerators.TryGetValue(name, out var existing)) {
+                        continue;
+                    }
+
+                    if (IsOwnedByModule(existing, module)) {
+                        continue;
+                    }
+
+                    var message =
+                        $"Unable to register type accelerator '{name}' - Accelerator already exists.";
+                    ThrowTerminatingError(new ErrorRecord(
+                        new InvalidOperationException(message),
+                        "TypeAcceleratorAlreadyExists",
+                        ErrorCategory.InvalidOperation,
+                        name));
+                }
+            }
+
             foreach (var type in this.Types) {
-                var name = type.FullName;
-                if (name is null || !accelerators.TryGetValue(name, out var existing)) {
+                if (type.FullName is null) {
                     continue;
                 }
 
-                if (IsOwnedByModule(existing, module)) {
-                    continue;
-                }
-
-                var message =
-                    $"Unable to register type accelerator '{name}' - Accelerator already exists.";
-                ThrowTerminatingError(new ErrorRecord(
-                    new InvalidOperationException(message),
-                    "TypeAcceleratorAlreadyExists",
-                    ErrorCategory.InvalidOperation,
-                    name));
-            }
-        }
-
-        foreach (var type in this.Types) {
-            if (type.FullName is not null) {
                 TypeAccelerators.Add(type.FullName, type);
+                RegistrationOwners[type.FullName] = token;
+                registered.Add(type.FullName);
             }
         }
 
-        ModuleCallback.Add(module, BuildCleanupCallback(this.Types), this.SessionState);
+        ModuleCallback.Add(module, BuildCleanupCallback(registered, token), this.SessionState);
     }
 
     private PSModuleInfo? ResolveModule() {
@@ -89,17 +102,30 @@ public sealed class ExportTypesCommand : PSCmdlet {
         return CallerModuleResolver.Resolve(this);
     }
 
-    private ScriptBlock BuildCleanupCallback(Type[] types) {
-        var acceleratorsType = TypeAccelerators.AcceleratorsTypeRef
-            ?? throw new InvalidOperationException("Unable to resolve the internal TypeAccelerators type.");
+    private ScriptBlock BuildCleanupCallback(IReadOnlyList<string> names, Guid token) {
+        Action cleanup = () => ReleaseOwned(names, token);
 
         return ModuleCallback.CreateClosure(
             this.SessionState,
-            "foreach ($Type in $__amt_exported_types) { $null = $__amt_type_accelerators::Remove($Type.FullName) }",
+            "$__amt_exported_types_cleanup.Invoke()",
             new Dictionary<string, object?> {
-                [ExportedTypesName] = types,
-                [AcceleratorsTypeName] = acceleratorsType
+                [CleanupName] = cleanup
             });
+    }
+
+    // Removes only the accelerators still owned by this registration, so a
+    // newer module that clobbered the same name keeps its accelerator.
+    private static void ReleaseOwned(IReadOnlyList<string> names, Guid token) {
+        lock (SyncRoot) {
+            foreach (var name in names) {
+                if (!RegistrationOwners.TryGetValue(name, out var owner) || owner != token) {
+                    continue;
+                }
+
+                TypeAccelerators.Remove(name);
+                RegistrationOwners.Remove(name);
+            }
+        }
     }
 
     // A type accelerator is owned by the module whose script produced the type.

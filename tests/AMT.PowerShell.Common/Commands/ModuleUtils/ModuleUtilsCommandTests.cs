@@ -127,6 +127,36 @@ public sealed class ModuleUtilsCommandTests {
         }
     }
 
+    [Test]
+    public void ExportTypes_ClobberTrue_UnloadOfClobberedModuleKeepsNewerRegistration() {
+        using var runspace = CreateRunspace();
+        var first = NewDynamicModule(runspace, $"et-{Guid.NewGuid():N}");
+        var second = NewDynamicModule(runspace, $"et-{Guid.NewGuid():N}");
+
+        try {
+            Invoke(runspace, "Export-Types", new Dictionary<string, object?> {
+                ["Module"] = first,
+                ["Types"] = MarkerTypes
+            });
+            Invoke(runspace, "Export-Types", new Dictionary<string, object?> {
+                ["Module"] = second,
+                ["Types"] = MarkerTypes,
+                ["Clobber"] = true
+            });
+
+            InvokeOnRemove(first);
+
+            Assert.That(TypeAccelerators.Contains(MarkerTypeName), Is.True,
+                "Unloading the clobbered module must not remove the newer registration.");
+
+            InvokeOnRemove(second);
+
+            Assert.That(TypeAccelerators.Contains(MarkerTypeName), Is.False);
+        } finally {
+            TypeAccelerators.Remove(MarkerTypeName);
+        }
+    }
+
     // ── TypeAccelerators reflection wrapper ───────────────────────────────
 
     [Test]
@@ -199,6 +229,12 @@ public sealed class ModuleUtilsCommandTests {
 
     private static Runspace CreateRunspace() {
         var initialSessionState = InitialSessionState.CreateDefault2();
+
+        // Fixtures are generated .psm1 files; bypass execution policy so they import.
+        if (OperatingSystem.IsWindows()) {
+            initialSessionState.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+        }
+
         initialSessionState.Commands.Add(new SessionStateCmdletEntry("Add-ModuleCallback", typeof(AddModuleCallbackCommand), null));
         initialSessionState.Commands.Add(new SessionStateCmdletEntry("Export-Types", typeof(ExportTypesCommand), null));
 
