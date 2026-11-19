@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Security;
 using AMT.PowerShell.Common.Commands.Connection;
 
 namespace AMT.PowerShell.Common.Tests.Commands.Connection;
@@ -53,6 +54,59 @@ public sealed class ConnectServiceCommandTests {
         }
 
         Assert.That(graph.ConnectCalls, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ConnectService_CheckOnlyWhenAccountMismatch_ThrowsNotConnectedWithoutDisconnect() {
+        var exchange = new FakeService("ExchangeOnline") { ContextValue = "userA@example.com" };
+        var graph = new FakeService("Graph") { ContextValue = "userB@example.com" };
+        ConnectionRuntime.ServiceResolverOverride = name => name switch {
+            "ExchangeOnline" => exchange.Definition,
+            "Graph" => graph.Definition,
+            _ => null,
+        };
+
+        try {
+            InvokeCommand(
+                ("Services", new[] { "ExchangeOnline", "Graph" }),
+                ("CheckOnly", SwitchParameter.Present));
+            Assert.Fail("Expected CmdletInvocationException was not thrown.");
+        } catch (CmdletInvocationException ex) {
+            Assert.Multiple(() => {
+                Assert.That(ex.ErrorRecord.FullyQualifiedErrorId, Does.StartWith("FailedExit"));
+                Assert.That(ex.ErrorRecord.TargetObject, Is.EqualTo(1002));
+            });
+        }
+
+        Assert.Multiple(() => {
+            Assert.That(exchange.DisconnectCalls, Is.EqualTo(0));
+            Assert.That(graph.DisconnectCalls, Is.EqualTo(0));
+            Assert.That(graph.ConnectCalls, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void ConnectService_AccessTokenAccountMismatch_FailsWithNotMatchingAccounts() {
+        var exchange = new FakeService("ExchangeOnline") { ContextValue = "userA@example.com" };
+        var graph = new FakeService("Graph") { ContextValue = "userB@example.com" };
+        ConnectionRuntime.ServiceResolverOverride = name => name switch {
+            "ExchangeOnline" => exchange.Definition,
+            "Graph" => graph.Definition,
+            _ => null,
+        };
+
+        try {
+            InvokeCommand(
+                ("Services", new[] { "ExchangeOnline", "Graph" }),
+                ("AccessToken", SecureStringOf("token")),
+                ("DontConfirm", SwitchParameter.Present));
+            Assert.Fail("Expected CmdletInvocationException was not thrown.");
+        } catch (CmdletInvocationException ex) {
+            Assert.Multiple(() => {
+                Assert.That(ex.ErrorRecord.FullyQualifiedErrorId, Does.StartWith("FailedExit"));
+                Assert.That(ex.ErrorRecord.TargetObject, Is.EqualTo(1004));
+            });
+        }
     }
 
     [Test]
@@ -256,6 +310,16 @@ function global:Disconnect-ExchangeOnline { param($Confirm) $Global:ExchangeConn
         } finally {
             Runspace.DefaultRunspace = previous;
         }
+    }
+
+    private static SecureString SecureStringOf(string value) {
+        var secure = new SecureString();
+        foreach (var character in value) {
+            secure.AppendChar(character);
+        }
+
+        secure.MakeReadOnly();
+        return secure;
     }
 
     private static Runspace CreateRunspace() {

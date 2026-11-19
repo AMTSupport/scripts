@@ -40,13 +40,16 @@ public sealed class ConnectServiceCommand : PSCmdlet {
     private const string NotMatchingAccountsDescription =
         "Not all services are connected with the same account, please ensure all services are connected with the same account.";
 
+    private const int MismatchAttemptLimit = 3;
+
     private static readonly string[] ConfirmationChoices = ["Yes", "No"];
 
     private int _cantDisconnectCode;
     private int _notConnectedCode;
     private int _couldNotConnectCode;
+    private int _notMatchingAccountsCode;
 
-    /// <summary>One or more service names to connect to; accepted values are <c>ExchangeOnline</c>, <c>SecurityCompliance</c>, and <c>Graph</c>.</summary>
+    /// <summary>One or more service names to connect to; accepted values are <c>ExchangeOnline</c>, <c>SecurityComplience</c>, and <c>Graph</c>.</summary>
     [Parameter(Mandatory = true, Position = 0)]
     [Alias("Service")]
     [ValidateSet(
@@ -86,7 +89,13 @@ public sealed class ConnectServiceCommand : PSCmdlet {
 
             var context = TryGetContext(definition);
 
-            if (last is not null && !CanShareContext(definition, last)) {
+            if (this.CheckOnly.IsPresent) {
+                this.VerifyConnected(service, definition, last);
+                last = definition;
+                continue;
+            }
+
+            if (last is not null && context is not null && !CanShareContext(definition, last)) {
                 this.WriteInformation("Not all services are connected with the same account, forcing disconnect...", Array.Empty<string>());
                 this.Disconnect(definition);
             } else if (context is not null) {
@@ -94,10 +103,6 @@ public sealed class ConnectServiceCommand : PSCmdlet {
                 if (isValid == false) {
                     this.WriteInformation($"Connected to {service}, but missing required scopes. Disconnecting...", Array.Empty<string>());
                     this.Disconnect(definition);
-                    if (this.CheckOnly.IsPresent) {
-                        this.ThrowNotConnected(service);
-                        continue;
-                    }
                 } else if (!this.DontConfirm.IsPresent) {
                     if (this.ConfirmContinue($"Already connected to {service} as [{context}]")) {
                         this.WriteVerbose("Continuing with current connection...");
@@ -107,24 +112,15 @@ public sealed class ConnectServiceCommand : PSCmdlet {
                     }
 
                     this.Disconnect(definition);
-                    if (this.CheckOnly.IsPresent) {
-                        this.ThrowNotConnected(service);
-                        continue;
-                    }
                 } else {
                     this.WriteVerbose($"Already connected to {service}. Skipping...");
                     account = context;
                     last = definition;
                     continue;
                 }
-            } else if (this.CheckOnly.IsPresent) {
-                this.ThrowNotConnected(service);
-                continue;
             }
 
-            if (this.CheckOnly.IsPresent) {
-                continue;
-            }
+            var mismatchAttempts = 0;
 
             while (true) {
                 try {
@@ -148,12 +144,23 @@ public sealed class ConnectServiceCommand : PSCmdlet {
                     if (account is not null && !CanShareContext(definition, last)) {
                         this.WriteWarning("Not all services are connected with the same account, please reconnect with the same account.");
                         this.Disconnect(definition);
+
+                        // Re-supplying the same token cannot change the signed-in account.
+                        if (this.AccessToken is not null || mismatchAttempts >= MismatchAttemptLimit) {
+                            this.Fail(this._notMatchingAccountsCode, service);
+                        }
+
+                        mismatchAttempts++;
                         continue;
                     }
                 }
 
                 if (account is null && definition.Matchable) {
                     account = TryGetContext(definition);
+                }
+
+                if (definition.Matchable) {
+                    last = definition;
                 }
 
                 this.WriteInformation($"Connected to {service} as [{account}].", Array.Empty<string>());
@@ -193,7 +200,25 @@ public sealed class ConnectServiceCommand : PSCmdlet {
         this._cantDisconnectCode = ExitStore.RegisterExitCode(runspace, CantDisconnectDescription);
         this._notConnectedCode = ExitStore.RegisterExitCode(runspace, NotConnectedDescription);
         this._couldNotConnectCode = ExitStore.RegisterExitCode(runspace, CouldNotConnectDescription);
-        _ = ExitStore.RegisterExitCode(runspace, NotMatchingAccountsDescription);
+        this._notMatchingAccountsCode = ExitStore.RegisterExitCode(runspace, NotMatchingAccountsDescription);
+    }
+
+    // CheckOnly never mutates connection state, it only reports what is missing.
+    private void VerifyConnected(string service, ServiceDefinition definition, ServiceDefinition? last) {
+        var context = TryGetContext(definition);
+        if (context is null) {
+            this.ThrowNotConnected(service);
+        }
+
+        if (last is not null && !CanShareContext(definition, last)) {
+            this.ThrowNotConnected(service);
+        }
+
+        if (definition.IsValid?.Invoke(this.Scopes) == false) {
+            this.ThrowNotConnected(service);
+        }
+
+        this.WriteVerbose($"Already connected to {service} as [{context}].");
     }
 
     private void Disconnect(ServiceDefinition definition) {

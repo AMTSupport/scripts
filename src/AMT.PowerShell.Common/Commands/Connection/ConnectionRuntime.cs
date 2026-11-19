@@ -17,6 +17,7 @@ namespace AMT.PowerShell.Common.Commands.Connection;
 // tests inject fakes through ServiceResolverOverride.
 internal static class ConnectionRuntime {
     internal const string ExchangeOnline = "ExchangeOnline";
+    // Intentionally misspelled: existing scripts pass "SecurityComplience".
     internal const string SecurityCompliance = "SecurityComplience";
     internal const string Graph = "Graph";
 
