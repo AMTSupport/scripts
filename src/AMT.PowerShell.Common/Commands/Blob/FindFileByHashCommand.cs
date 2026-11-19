@@ -19,7 +19,7 @@ namespace AMT.PowerShell.Common.Commands.Blob;
 /// </example>
 [Cmdlet(VerbsCommon.Find, "FileByHash")]
 [OutputType(typeof(string))]
-public sealed class FindFileByHashCommand : Cmdlet {
+public sealed class FindFileByHashCommand : PSCmdlet {
     /// <summary>The base64-encoded MD5 hash to match against files in <c>Path</c>.</summary>
     [Parameter(Mandatory = true, Position = 0)]
     [ValidateNotNullOrEmpty]
@@ -35,7 +35,8 @@ public sealed class FindFileByHashCommand : Cmdlet {
     public string Filter { get; set; } = "*";
 
     protected override void ProcessRecord() {
-        var result = BlobOperations.FindFileByHash(this.Hash, this.Path, this.Filter);
+        var path = this.SessionState.Path.GetUnresolvedProviderPathFromPSPath(this.Path);
+        var result = BlobOperations.FindFileByHash(this.Hash, path, this.Filter);
         if (result is not null) {
             this.WriteObject(result);
         }

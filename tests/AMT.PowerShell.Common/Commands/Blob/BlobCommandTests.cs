@@ -13,6 +13,8 @@ namespace AMT.PowerShell.Common.Tests.Commands.Blob;
 [TestFixture]
 [NonParallelizable]
 public sealed class BlobCommandTests {
+    private readonly List<System.Management.Automation.Runspaces.Runspace> _runspaces = new();
+
     [TearDown]
     public void TearDown() {
         BlobOperations.FileReaderOverride = null;
@@ -20,6 +22,12 @@ public sealed class BlobCommandTests {
         BlobOperations.HttpGetXmlOverride = null;
         BlobOperations.HttpHeadMD5Override = null;
         BlobOperations.HttpDownloadOverride = null;
+
+        foreach (var runspace in this._runspaces) {
+            runspace.Dispose();
+        }
+
+        this._runspaces.Clear();
     }
 
     // ── ParseSasQueryString ──────────────────────────────────────────────────
@@ -53,6 +61,24 @@ public sealed class BlobCommandTests {
     public void ParseSasQueryString_DoesNotEncodeNonSigValues() {
         var result = BlobOperations.ParseSasQueryString("sv=2021&se=2026-12-31");
         Assert.That(result, Does.Contain("se=2026-12-31"));
+    }
+
+    [Test]
+    public void ParseSasQueryString_PreservesValuesContainingDots() {
+        var result = BlobOperations.ParseSasQueryString("sip=198.51.100.10");
+        Assert.That(result, Is.EqualTo("sip=198.51.100.10"));
+    }
+
+    [Test]
+    public void ParseSasQueryString_DoesNotDoubleEncodeSigEscapes() {
+        var result = BlobOperations.ParseSasQueryString("sig=abc%2Bdef%3D");
+        Assert.That(result, Is.EqualTo("sig=abc%2Bdef%3D"));
+    }
+
+    [Test]
+    public void ParseSasQueryString_PreservesEqualsInsideValues() {
+        var result = BlobOperations.ParseSasQueryString("sig=abc==&sv=2021");
+        Assert.That(result, Is.EqualTo("sig=abc%3D%3D&sv=2021"));
     }
 
     // ── ComputeHash ──────────────────────────────────────────────────────────
@@ -165,6 +191,24 @@ public sealed class BlobCommandTests {
             Assert.That(callCount, Is.EqualTo(2));
             Assert.That(result, Is.EqualTo(new[] { "page1.ttf", "page2.ttf" }));
         });
+    }
+
+    [Test]
+    public void ListBlobs_RejectsNonHttpsUrl() {
+        Assert.Throws<ArgumentException>(() =>
+            BlobOperations.ListBlobs("http://example.blob.core.windows.net/c", "sv=2021"));
+    }
+
+    [Test]
+    public void GetBlobMD5_RejectsNonHttpsUrl() {
+        Assert.Throws<ArgumentException>(() =>
+            BlobOperations.GetBlobMD5("http://example.blob.core.windows.net/c/blob.bin"));
+    }
+
+    [Test]
+    public void DownloadBlob_RejectsNonHttpsUrl() {
+        Assert.Throws<ArgumentException>(() =>
+            BlobOperations.DownloadBlob("http://example.blob.core.windows.net/c/blob.bin", "/out/blob.bin"));
     }
 
     [Test]
@@ -356,7 +400,7 @@ public sealed class BlobCommandTests {
         });
     }
 
-    private static System.Management.Automation.PowerShell CreatePowerShell() {
+    private System.Management.Automation.PowerShell CreatePowerShell() {
         var iss = System.Management.Automation.Runspaces.InitialSessionState.CreateDefault2();
         iss.Commands.Add(new System.Management.Automation.Runspaces.SessionStateCmdletEntry(
             "ConvertTo-SasQueryString", typeof(ConvertToSasQueryStringCommand), null));
@@ -372,7 +416,14 @@ public sealed class BlobCommandTests {
             "Get-FromBlob", typeof(GetFromBlobCommand), null));
 
         var runspace = System.Management.Automation.Runspaces.RunspaceFactory.CreateRunspace(iss);
-        runspace.Open();
+        try {
+            runspace.Open();
+        } catch {
+            runspace.Dispose();
+            throw;
+        }
+
+        this._runspaces.Add(runspace);
 
         var ps = System.Management.Automation.PowerShell.Create();
         ps.Runspace = runspace;

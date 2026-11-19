@@ -6,15 +6,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
+using System.Text;
 using System.Xml.Linq;
 
 namespace AMT.PowerShell.Common.Commands.Blob;
 
 internal static class BlobOperations {
-    private static readonly HttpClient SharedHttpClient = new();
+    private const int MaxRedirects = 5;
+
+    private static readonly HttpClient SharedHttpClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
     // Injectable seams for testing
     internal static Func<string, byte[]>? FileReaderOverride { get; set; }
@@ -25,21 +28,48 @@ internal static class BlobOperations {
 
     // Parse SAS token into a URL query string, URL-encoding the sig component.
     internal static string ParseSasQueryString(string sasToken) {
-        var regex = new Regex(@"(?<key>[A-Za-z]+)=(?<value>[A-Za-z\d\-:/+=]+)&?");
-        var matches = regex.Matches(sasToken);
+        var parts = new List<string>();
+        foreach (var field in sasToken.Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries)) {
+            var separator = field.IndexOf('=');
+            if (separator <= 0) {
+                continue;
+            }
 
-        var parts = new List<string>(matches.Count);
-        foreach (Match match in matches) {
-            var key = match.Groups["key"].Value;
-            var rawValue = match.Groups["value"].Value;
+            var key = field.Substring(0, separator);
+            var rawValue = field.Substring(separator + 1);
             var value = key.Equals("sig", StringComparison.OrdinalIgnoreCase)
-                ? Uri.EscapeDataString(rawValue)
+                ? EncodeSasValue(rawValue)
                 : rawValue;
             parts.Add($"{key}={value}");
         }
 
         return string.Join("&", parts);
     }
+
+    // Percent-encode a SAS signature without double-encoding existing escapes.
+    private static string EncodeSasValue(string value) {
+        var builder = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++) {
+            var c = value[i];
+            if (c == '%' && i + 2 < value.Length && IsHex(value[i + 1]) && IsHex(value[i + 2])) {
+                builder.Append(value, i, 3);
+                i += 2;
+            } else if (IsUnreserved(c)) {
+                builder.Append(c);
+            } else {
+                builder.Append(Uri.EscapeDataString(c.ToString()));
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool IsHex(char c) =>
+        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+    private static bool IsUnreserved(char c) =>
+        (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+        c == '-' || c == '.' || c == '_' || c == '~';
 
     // Compute MD5 and return as base64 — matches Azure blob Content-MD5 format.
     internal static string ComputeHash(string filePath) {
@@ -108,12 +138,12 @@ internal static class BlobOperations {
 
     // Retrieve the Content-MD5 header for a blob via HEAD request.
     internal static string? GetBlobMD5(string blobUri) {
+        GetHttpsUri(blobUri);
         if (HttpHeadMD5Override is not null) {
             return HttpHeadMD5Override(blobUri);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Head, blobUri);
-        using var response = SharedHttpClient.SendAsync(request).GetAwaiter().GetResult();
+        using var response = Send(HttpMethod.Head, blobUri);
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.TryGetValues("Content-MD5", out var values)) {
@@ -125,18 +155,71 @@ internal static class BlobOperations {
 
     // Download blob content to outPath.
     internal static void DownloadBlob(string blobUri, string outPath) {
+        GetHttpsUri(blobUri);
         if (HttpDownloadOverride is not null) {
             HttpDownloadOverride(blobUri, outPath);
             return;
         }
 
-        var bytes = SharedHttpClient.GetByteArrayAsync(blobUri).GetAwaiter().GetResult();
+        using var response = Send(HttpMethod.Get, blobUri);
+        response.EnsureSuccessStatusCode();
+        var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
         File.WriteAllBytes(outPath, bytes);
     }
 
     private static string GetXml(string uri) {
-        return HttpGetXmlOverride is not null
-            ? HttpGetXmlOverride(uri)
-            : SharedHttpClient.GetStringAsync(uri).GetAwaiter().GetResult();
+        GetHttpsUri(uri);
+        if (HttpGetXmlOverride is not null) {
+            return HttpGetXmlOverride(uri);
+        }
+
+        using var response = Send(HttpMethod.Get, uri);
+        response.EnsureSuccessStatusCode();
+        return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+    }
+
+    // Reject non-HTTPS URLs so SAS credentials are never sent in clear text.
+    private static Uri GetHttpsUri(string uri) {
+        var parsed = new Uri(uri, UriKind.Absolute);
+        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) {
+            throw new ArgumentException("Blob requests that carry a SAS credential must use HTTPS.", nameof(uri));
+        }
+
+        return parsed;
+    }
+
+    // Follow redirects manually so a downgrade to HTTP can be rejected.
+    private static HttpResponseMessage Send(HttpMethod method, string uri) {
+        var current = GetHttpsUri(uri);
+        for (var redirect = 0; redirect <= MaxRedirects; redirect++) {
+            using var request = new HttpRequestMessage(method, current);
+            var response = SharedHttpClient.SendAsync(request).GetAwaiter().GetResult();
+            if (!IsRedirect(response.StatusCode)) {
+                return response;
+            }
+
+            var location = response.Headers.Location;
+            response.Dispose();
+            if (location is null) {
+                throw new HttpRequestException("Redirect response did not include a Location header.");
+            }
+
+            current = GetHttpsUri(new Uri(current, location).AbsoluteUri);
+        }
+
+        throw new HttpRequestException($"Exceeded the maximum of {MaxRedirects} redirects.");
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode) {
+        switch ((int)statusCode) {
+            case 301:
+            case 302:
+            case 303:
+            case 307:
+            case 308:
+                return true;
+            default:
+                return false;
+        }
     }
 }

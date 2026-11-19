@@ -60,6 +60,7 @@ public sealed class GetFromBlobCommand : PSCmdlet {
 
     protected override void ProcessRecord() {
         var sasQuery = BlobOperations.ParseSasQueryString(this.SasToken);
+        var cachePath = this.SessionState.Path.GetUnresolvedProviderPathFromPSPath(this.CachePath);
 
         string blobUri;
         if (this.ParameterSetName == ByDirectUrl) {
@@ -72,16 +73,16 @@ public sealed class GetFromBlobCommand : PSCmdlet {
         var md5 = BlobOperations.GetBlobMD5(blobUri);
         if (md5 is not null) {
             // Restrict cache search to *.png to match legacy Set-Wallpaper semantics.
-            var existing = BlobOperations.FindFileByHash(md5, this.CachePath, "*.png");
+            var existing = BlobOperations.FindFileByHash(md5, cachePath, "*.png");
             if (existing is not null) {
                 this.WriteObject(existing);
                 return;
             }
         }
 
-        Directory.CreateDirectory(this.CachePath);
+        Directory.CreateDirectory(cachePath);
         // Append .png to match legacy blob download filename convention.
-        var outPath = Path.Combine(this.CachePath, Path.GetRandomFileName() + ".png");
+        var outPath = Path.Combine(cachePath, Path.GetRandomFileName() + ".png");
         BlobOperations.DownloadBlob(blobUri, outPath);
         this.WriteObject(outPath);
     }

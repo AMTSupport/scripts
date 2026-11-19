@@ -18,12 +18,14 @@ namespace AMT.PowerShell.Common.Commands.Blob;
 /// </example>
 [Cmdlet(VerbsCommon.Get, "BlobCompatableHash")]
 [OutputType(typeof(string))]
-public sealed class GetBlobCompatableHashCommand : Cmdlet {
+public sealed class GetBlobCompatableHashCommand : PSCmdlet {
     /// <summary>Path to the local file to hash.</summary>
     [Parameter(Mandatory = true, Position = 0)]
     [ValidateNotNullOrEmpty]
     public string Path { get; set; } = string.Empty;
 
-    protected override void ProcessRecord() =>
-        this.WriteObject(BlobOperations.ComputeHash(this.Path));
+    protected override void ProcessRecord() {
+        var path = this.SessionState.Path.GetUnresolvedProviderPathFromPSPath(this.Path);
+        this.WriteObject(BlobOperations.ComputeHash(path));
+    }
 }
