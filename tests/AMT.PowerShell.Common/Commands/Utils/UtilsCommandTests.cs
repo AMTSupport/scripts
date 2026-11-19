@@ -37,7 +37,7 @@ public sealed class UtilsCommandTests {
         Assert.That((string)arrayExpr[0].BaseObject, Is.EqualTo("@(1, 2, 3)"));
 
         var hashtableExpr = InvokeCommand(runspace, "ConvertTo-InvokableValue", ("Value", new Hashtable { ["Key"] = "Value" }));
-        Assert.That((string)hashtableExpr[0].BaseObject, Is.EqualTo("@{Key = \"Value\"}"));
+        Assert.That((string)hashtableExpr[0].BaseObject, Is.EqualTo("@{\"Key\" = \"Value\"}"));
 
         var objectExpr = InvokeScript(
             runspace,
@@ -228,6 +228,35 @@ public sealed class UtilsCommandTests {
             Assert.That(etagResults, Has.Count.EqualTo(1));
 
             var etag = (string)etagResults[0].BaseObject;
+            var compareResults = InvokeCommand(runspace, "Compare-FileHashToS3ETag", ("Path", path), ("ETag", etag));
+
+            Assert.That(compareResults, Has.Count.EqualTo(1));
+            Assert.That((bool)compareResults[0].BaseObject, Is.True);
+        } finally {
+            TryDelete(path);
+        }
+    }
+
+    [Test]
+    public void CompareFileHashToS3ETag_PreservesAlignedTwoPartSize() {
+        using var runspace = CreateRunspace();
+
+        const int partSize = 5 * 1024 * 1024;
+        var path = Path.Combine(Path.GetTempPath(), $"etag-multipart-{Guid.NewGuid():N}.bin");
+
+        try {
+            var bytes = new byte[partSize * 2];
+            for (var index = 0; index < bytes.Length; index++) {
+                bytes[index] = (byte)(index % 251);
+            }
+
+            File.WriteAllBytes(path, bytes);
+
+            var etagResults = InvokeCommand(runspace, "Get-ETag", ("Path", path), ("ChunkSize", partSize));
+            var etag = (string)etagResults[0].BaseObject;
+
+            Assert.That(etag, Does.EndWith("-2"));
+
             var compareResults = InvokeCommand(runspace, "Compare-FileHashToS3ETag", ("Path", path), ("ETag", etag));
 
             Assert.That(compareResults, Has.Count.EqualTo(1));

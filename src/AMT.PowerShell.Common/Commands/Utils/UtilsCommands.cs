@@ -15,6 +15,7 @@ using System.Management.Automation.Language;
 
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -38,6 +39,8 @@ internal sealed class AsyncTaskRun {
     internal System.Management.Automation.PowerShell PowerShell { get; }
 
     public object? Result { get; set; }
+
+    public bool Completed { get; set; }
 }
 
 internal sealed class InstallModuleRequest {
@@ -82,7 +85,8 @@ internal static class InstallModuleFromGitHubOperations {
                   ?? manifests[0];
 
             var moduleName = Path.GetFileNameWithoutExtension(manifestPath);
-            var moduleVersion = ParseModuleVersion(manifestPath) ?? "0.0.0";
+            var moduleVersion = ParseModuleVersion(manifestPath)
+                ?? throw new InvalidOperationException($"Module manifest '{manifestPath}' does not declare a valid ModuleVersion.");
 
             var sourceDirectory = Path.GetDirectoryName(manifestPath)
                 ?? throw new InvalidOperationException("Failed to resolve module source directory.");
@@ -115,29 +119,44 @@ internal static class InstallModuleFromGitHubOperations {
     }
 
     private static string ResolveModuleRoot(string scope) {
-        var psModulePath = Environment.GetEnvironmentVariable("PSModulePath") ?? string.Empty;
-        var paths = psModulePath
-            .Split(Path.PathSeparator)
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .ToArray();
+        var allUsers = string.Equals(scope, "AllUsers", StringComparison.OrdinalIgnoreCase);
+        var moduleFolder = GetPowerShellModuleFolderName();
 
-        if (paths.Length == 0) {
-            return Path.Combine(Path.GetTempPath(), "PowerShell", "Modules");
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+            var baseDirectory = allUsers
+                ? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+                : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            return Path.Combine(baseDirectory, moduleFolder, "Modules");
         }
 
-        if (string.Equals(scope, "AllUsers", StringComparison.OrdinalIgnoreCase) && paths.Length > 1) {
-            return paths[1];
+        if (allUsers) {
+            return Path.Combine("/usr", "local", "share", "powershell", "Modules");
         }
 
-        return paths[0];
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local",
+            "share",
+            "powershell",
+            "Modules");
+    }
+
+    private static string GetPowerShellModuleFolderName() {
+        var psVersionInfoType = Type.GetType("System.Management.Automation.PSVersionInfo, System.Management.Automation", throwOnError: false);
+        var psVersionProperty = psVersionInfoType?.GetProperty("PSVersion", BindingFlags.Public | BindingFlags.Static);
+        var psVersion = psVersionProperty?.GetValue(null) as Version;
+
+        return psVersion?.Major >= 6 ? "PowerShell" : "WindowsPowerShell";
     }
 
     private static string? ParseModuleVersion(string manifestPath) {
         var lines = File.ReadAllLines(manifestPath);
         foreach (var line in lines) {
-            var match = Regex.Match(line, "^\\s*ModuleVersion\\s*=\\s*'(?<version>[^']+)'", RegexOptions.IgnoreCase);
+            var match = Regex.Match(line, "^\\s*ModuleVersion\\s*=\\s*(?<quote>['\"])(?<version>[^'\"]+)\\k<quote>", RegexOptions.IgnoreCase);
             if (match.Success) {
-                return match.Groups["version"].Value;
+                var version = match.Groups["version"].Value;
+                return Version.TryParse(version, out _) ? version : null;
             }
         }
 
@@ -205,11 +224,11 @@ internal static class NetworkConnectionOperations {
 
 internal static class UtilsOperations {
     private static readonly Encoding[] KnownBomEncodings = {
+        new UTF32Encoding(true, true),
+        new UTF32Encoding(false, true),
         new UTF8Encoding(true),
         new UnicodeEncoding(true, true),
-        new UnicodeEncoding(false, true),
-        new UTF32Encoding(true, true),
-        new UTF32Encoding(false, true)
+        new UnicodeEncoding(false, true)
     };
 
     internal static string ConvertToInvokableValue(object? value) {
@@ -232,7 +251,8 @@ internal static class UtilsOperations {
         if (value is IDictionary dictionary) {
             var entries = new List<string>();
             foreach (DictionaryEntry entry in dictionary) {
-                entries.Add($"{entry.Key} = {ConvertToInvokableValue(entry.Value)}");
+                var key = QuoteString(Convert.ToString(entry.Key, CultureInfo.InvariantCulture) ?? string.Empty);
+                entries.Add($"{key} = {ConvertToInvokableValue(entry.Value)}");
             }
 
             return entries.Count == 0
@@ -243,7 +263,7 @@ internal static class UtilsOperations {
         if (value is PSObject psObject && IsPowerShellCustomObject(psObject)) {
             var properties = psObject.Properties
                 .Where(property => property.IsGettable)
-                .Select(property => $"{property.Name}={ConvertToInvokableValue(property.Value)}")
+                .Select(property => $"{QuoteString(property.Name)}={ConvertToInvokableValue(property.Value)}")
                 .ToArray();
 
             return "[PSCustomObject]@{" + string.Join("; ", properties) + "}";
@@ -334,11 +354,8 @@ internal static class UtilsOperations {
         var returnStatements = ast
             .FindAll(static element => element is ReturnStatementAst, searchNestedScriptBlocks: true)
             .OfType<ReturnStatementAst>()
+            .Where(statement => !IsOwnedByNestedFunction(statement, ast))
             .ToArray();
-
-        if (returnStatements.Length == 0) {
-            return null;
-        }
 
         var returnTypes = new List<Type>();
 
@@ -348,40 +365,105 @@ internal static class UtilsOperations {
                 return null;
             }
 
-            var expression = GetExpression(pipeline.PipelineElements[0]);
-            if (expression is null) {
+            if (!TryAddPipelineType(pipeline, returnTypes, variableResolver)) {
                 return null;
             }
+        }
 
-            if (expression is VariableExpressionAst variableExpression) {
-                var variableName = variableExpression.VariablePath.UserPath;
-
-                if (string.Equals(variableName, "null", StringComparison.OrdinalIgnoreCase)) {
-                    returnTypes.Add(typeof(void));
-                    continue;
+        var scriptBlock = ast as ScriptBlockAst ?? (ast as FunctionDefinitionAst)?.Body;
+        if (scriptBlock is not null) {
+            foreach (var pipeline in scriptBlock
+                         .FindAll(static element => element is PipelineAst, searchNestedScriptBlocks: false)
+                         .OfType<PipelineAst>()
+                         .Where(pipeline => IsImplicitOutputPipeline(pipeline, ast))) {
+                if (pipeline.PipelineElements.Count > 0) {
+                    TryAddPipelineType(pipeline, returnTypes, variableResolver);
                 }
-
-                if (string.Equals(variableName, "true", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(variableName, "false", StringComparison.OrdinalIgnoreCase)) {
-                    returnTypes.Add(typeof(bool));
-                    continue;
-                }
-
-                var variableValue = variableResolver(variableName);
-                if (variableValue is not null) {
-                    returnTypes.Add(variableValue.GetType());
-                }
-
-                continue;
             }
+        }
 
-            returnTypes.Add(expression.StaticType ?? typeof(object));
+        if (returnTypes.Count == 0) {
+            return returnStatements.Length == 0 ? null : Array.Empty<Type>();
         }
 
         return returnTypes
             .Distinct()
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
             .ToArray();
+    }
+
+    private static bool TryAddPipelineType(PipelineAst pipeline, ICollection<Type> returnTypes, Func<string, object?> variableResolver) {
+        var expression = GetExpression(pipeline.PipelineElements[0]);
+        if (expression is null) {
+            return false;
+        }
+
+        if (expression is VariableExpressionAst variableExpression) {
+            var variableName = variableExpression.VariablePath.UserPath;
+
+            if (string.Equals(variableName, "null", StringComparison.OrdinalIgnoreCase)) {
+                returnTypes.Add(typeof(void));
+                return true;
+            }
+
+            if (string.Equals(variableName, "true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(variableName, "false", StringComparison.OrdinalIgnoreCase)) {
+                returnTypes.Add(typeof(bool));
+                return true;
+            }
+
+            var variableValue = variableResolver(variableName);
+            if (variableValue is not null) {
+                returnTypes.Add(variableValue.GetType());
+            }
+
+            return true;
+        }
+
+        returnTypes.Add(expression.StaticType ?? typeof(object));
+        return true;
+    }
+
+    private static bool IsOwnedByNestedFunction(ReturnStatementAst returnStatement, Ast root) {
+        for (var parent = returnStatement.Parent; parent is not null; parent = parent.Parent) {
+            if (ReferenceEquals(parent, root)) {
+                return false;
+            }
+
+            if (parent is FunctionDefinitionAst) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsImplicitOutputPipeline(PipelineAst pipeline, Ast root) {
+        if (pipeline.Parent is IfStatementAst
+            or ForEachStatementAst
+            or ForStatementAst
+            or WhileStatementAst
+            or DoWhileStatementAst
+            or DoUntilStatementAst
+            or SwitchStatementAst) {
+            return false;
+        }
+
+        for (var parent = pipeline.Parent; parent is not null && !ReferenceEquals(parent, root); parent = parent.Parent) {
+            switch (parent) {
+                case AssignmentStatementAst:
+                case ReturnStatementAst:
+                case SubExpressionAst:
+                case ArrayExpressionAst:
+                case HashtableAst:
+                case ParenExpressionAst:
+                case FunctionDefinitionAst:
+                case TrapStatementAst:
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     internal static bool TestParameters(Ast? ast, IReadOnlyCollection<string> validTypes) {
@@ -416,17 +498,34 @@ internal static class UtilsOperations {
         }
 
         var partDigests = new List<byte[]>();
-        var buffer = new byte[chunkSize];
+        const int maxBufferSize = 1024 * 1024;
+        var buffer = new byte[Math.Min(chunkSize, maxBufferSize)];
 
         using var md5 = MD5.Create();
+        using var partHash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
         while (true) {
-            var bytesRead = stream.Read(buffer, 0, chunkSize);
-            if (bytesRead <= 0) {
+            long partBytes = 0;
+
+            while (partBytes < chunkSize) {
+                var bytesToRead = (int)Math.Min(buffer.Length, chunkSize - partBytes);
+                var bytesRead = stream.Read(buffer, 0, bytesToRead);
+                if (bytesRead <= 0) {
+                    break;
+                }
+
+                partHash.AppendData(buffer, 0, bytesRead);
+                partBytes += bytesRead;
+            }
+
+            if (partBytes == 0) {
                 break;
             }
 
-            var digest = md5.ComputeHash(buffer, 0, bytesRead);
-            partDigests.Add(digest);
+            partDigests.Add(partHash.GetHashAndReset());
+
+            if (partBytes < chunkSize) {
+                break;
+            }
         }
 
         if (partDigests.Count == 1) {
@@ -521,7 +620,7 @@ internal static class UtilsOperations {
         var chunkSize = size / parts;
         var remainder = chunkSize % oneMb;
 
-        var adjusted = chunkSize + oneMb - remainder;
+        var adjusted = remainder == 0 ? chunkSize : chunkSize + (oneMb - remainder);
         return ClampToInt(adjusted);
     }
 
@@ -688,7 +787,7 @@ public sealed class GetContentEncodingCommand : PSCmdlet {
 /// Returns the value of MY_VAR, computing it via the script block on first call.
 /// </example>
 /// <example>
-/// <code>Get-VarOrSave -VariableName 'MY_VAR' -LazyValue { Get-Thing } -Validate { $_ -ne $null }</code>
+/// <code>Get-VarOrSave -VariableName 'MY_VAR' -LazyValue { Get-Thing } -Validate { param($v) $v -ne $null }</code>
 /// Recomputes MY_VAR if the existing value fails validation.
 /// </example>
 [Cmdlet("Get", "VarOrSave")]
@@ -1079,7 +1178,7 @@ public sealed class WaitTaskCommand : PSCmdlet {
     }
 
     private void CompleteAsyncTaskRun(AsyncTaskRun run) {
-        if (run.Result is null) {
+        if (!run.Completed) {
             try {
                 run.Job.AsyncWaitHandle.WaitOne();
                 var output = run.PowerShell.EndInvoke(run.Job);
@@ -1087,7 +1186,14 @@ public sealed class WaitTaskCommand : PSCmdlet {
             } catch (Exception exception) {
                 run.Result = exception.InnerException ?? exception;
             } finally {
-                run.PowerShell.Dispose();
+                try {
+                    foreach (var error in run.PowerShell.Streams.Error) {
+                        WriteError(error);
+                    }
+                } finally {
+                    run.Completed = true;
+                    run.PowerShell.Dispose();
+                }
             }
         }
 
@@ -1229,11 +1335,15 @@ public sealed class SetLazyVariableCommand : PSCmdlet {
 
         var factory = ScriptBlock.Create(
             "param($Source, $VariableName)\n"
+            + "$sourceBlock = if ($Source -is [System.Management.Automation.PSObject]) { $Source.BaseObject } else { $Source }\n"
+            + "$state = @{ Initialised = $false; Result = $null }\n"
             + "{\n"
-            + "    $sourceBlock = if ($Source -is [System.Management.Automation.PSObject]) { $Source.BaseObject } else { $Source }\n"
-            + "    $result = & $sourceBlock\n"
-            + "    Set-Variable -Name $VariableName -Value $result -Scope Local -Option ReadOnly\n"
-            + "    $result\n"
+            + "    if (-not $state.Initialised) {\n"
+            + "        $state.Result = & $sourceBlock\n"
+            + "        $state.Initialised = $true\n"
+            + "    }\n"
+            + "    Set-Variable -Name $VariableName -Value $state.Result -Scope Local -Option ReadOnly\n"
+            + "    $state.Result\n"
             + "}.GetNewClosure()\n");
 
         var lazyValueObject = factory.InvokeReturnAsIs(source, Name);
