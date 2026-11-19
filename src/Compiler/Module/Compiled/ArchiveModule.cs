@@ -34,7 +34,7 @@ public abstract class CompiledArchiveModule : Compiled {
 
             foreach (var file in files) {
                 var entryName = Path.GetRelativePath(sourceDirectory, file).Replace(Path.DirectorySeparatorChar, '/');
-                var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                var entry = archive.CreateReproducibleEntry(entryName);
                 using var entryStream = entry.Open();
                 using var fileStream = File.OpenRead(file);
                 fileStream.CopyTo(entryStream);

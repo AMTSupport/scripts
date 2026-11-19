@@ -53,12 +53,20 @@ public partial class ResolvableLocalModule : Resolvable {
     }
 
     [System.Diagnostics.Contracts.Pure]
-    public override ModuleMatch GetModuleMatchFor(ModuleSpec requirement) => this.ModuleSpec.CompareTo(requirement);
+    public override ModuleMatch GetModuleMatchFor(ModuleSpec requirement) {
+        // Plain specs (for example from packaged manifests) have no path to compare against.
+        // Compare those against a name-only spec so version constraints still match.
+        if (requirement is not PathedModuleSpec) return new ModuleSpec(this.ModuleSpec.Name).CompareTo(requirement);
+
+        return this.ModuleSpec.CompareTo(requirement);
+    }
 
     public override Task<Option<Error>> ResolveRequirements() {
         if (this.IsPackagedModulePath) {
-            this.ReadPackagedManifestRequirements();
-            return Option<Error>.None.AsTask();
+            var manifestResult = this.ReadPackagedManifestRequirements();
+            return manifestResult.IsErr(out var error, out _)
+                ? Some(error.Enrich(this.ModuleSpec)).AsTask()
+                : Option<Error>.None.AsTask();
         }
 
         AstHelper.FindDeclaredModules(this.RequirementsAst).ToList().ForEach(module => {
@@ -143,10 +151,12 @@ public partial class ResolvableLocalModule : Resolvable {
         if (this.IsPackagedModulePath) {
             var moduleFolder = Path.GetDirectoryName(this.ModuleSpec.FullPath)!;
             var bytes = CreatePackagedArchiveBytes(moduleFolder, this.ModuleSpec.Name);
-            var manifest = this.GetPackagedManifest();
-            return Task.FromResult<Fin<Compiled.Compiled>>(new CompiledLocalArchiveModule(this.ModuleSpec, this.Requirements, bytes, manifest) {
-                ResolvableParent = resolvableParent
-            });
+            return this.GetPackagedManifest()
+                .BindFail(err => err.Enrich(this.ModuleSpec))
+                .Map(manifest => new CompiledLocalArchiveModule(this.ModuleSpec, this.Requirements, bytes, manifest) {
+                    ResolvableParent = resolvableParent
+                } as Compiled.Compiled)
+                .AsTask();
         }
 
         return CompiledDocument.FromBuilder(this.Editor, 0)
@@ -172,7 +182,7 @@ public partial class ResolvableLocalModule : Resolvable {
 
     private static byte[] CreatePackagedArchiveBytes(string sourceDirectory, string moduleName) {
         using var memoryStream = new MemoryStream();
-        using (var archive = new System.IO.Compression.ZipArchive(memoryStream, System.IO.Compression.ZipArchiveMode.Create, true)) {
+        using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true)) {
             var files = Directory.GetFiles(sourceDirectory, "*", SearchOption.AllDirectories)
                 .Where(path => !string.Equals(Path.GetExtension(path), ".psd1", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileName(path), $"{moduleName}.psd1", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
@@ -180,7 +190,7 @@ public partial class ResolvableLocalModule : Resolvable {
 
             foreach (var file in files) {
                 var entryName = Path.GetRelativePath(sourceDirectory, file).Replace(Path.DirectorySeparatorChar, '/');
-                var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                var entry = archive.CreateReproducibleEntry(entryName);
                 using var entryStream = entry.Open();
                 using var fileStream = File.OpenRead(file);
                 fileStream.CopyTo(entryStream);

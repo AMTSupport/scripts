@@ -45,6 +45,14 @@ public sealed class CompiledLocalArchiveModule : CompiledArchiveModule {
                 case object[] array:
                     foreach (var item in array) Add(item);
                     break;
+                case Hashtable table:
+                    if (table["Name"] is string tableName) {
+                        Add(tableName);
+                        break;
+                    }
+
+                    foreach (var key in table.Keys) Add(key);
+                    break;
             }
         }
 

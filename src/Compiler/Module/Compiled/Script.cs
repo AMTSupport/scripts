@@ -29,6 +29,11 @@ public partial class CompiledScript : CompiledLocalModule {
         return streamReader.ReadToEnd()[9..]; // Remove the #!ignore line.
     });
 
+    private sealed record RuntimeModuleData(byte[] DllBytes, byte[] ArchiveBytes, Hashtable Manifest);
+
+    private static readonly Lazy<Fin<RuntimeModuleData>> SharedRuntimeModule =
+        new(LoadRuntimeModuleData, LazyThreadSafetyMode.ExecutionAndPublication);
+
     public readonly BidirectionalGraph<Compiled, Edge<Compiled>> Graph = new();
     private readonly CompiledLocalArchiveModule RuntimeModule;
 
@@ -36,8 +41,20 @@ public partial class CompiledScript : CompiledLocalModule {
         PathedModuleSpec moduleSpec,
         CompiledDocument document,
         RequirementGroup requirements
+    ) : this(
+        moduleSpec,
+        document,
+        requirements,
+        CreateRuntimeModule(moduleSpec.SourceRoot, requirements).ThrowIfFail()
+    ) { }
+
+    private CompiledScript(
+        PathedModuleSpec moduleSpec,
+        CompiledDocument document,
+        RequirementGroup requirements,
+        CompiledLocalArchiveModule runtimeModule
     ) : base(moduleSpec, document, requirements) {
-        this.RuntimeModule = GetRuntimeModule(moduleSpec.SourceRoot, requirements);
+        this.RuntimeModule = runtimeModule;
         this.RuntimeModule.RootScript = this;
         this.Graph.AddVertex(this);
         this.Graph.AddVertex(this.RuntimeModule);
@@ -48,19 +65,18 @@ public partial class CompiledScript : CompiledLocalModule {
         };
     }
 
-    private CompiledScript(
-        ResolvableScript thisResolvable,
-        CompiledDocument document,
-        RequirementGroup requirements
-    ) : this(thisResolvable.ModuleSpec, document, requirements) { }
-
     public static async Task<Fin<CompiledScript>> Create(
         ResolvableScript thisResolvable,
         CompiledDocument document,
         ResolvableParent resolvableParent,
         RequirementGroup requirements
     ) {
-        var script = new CompiledScript(thisResolvable, document, requirements) {
+        var runtimeModuleResult = CreateRuntimeModule(thisResolvable.ModuleSpec.SourceRoot, requirements);
+        if (runtimeModuleResult.IsErr(out var runtimeModuleError, out var runtimeModule)) {
+            return runtimeModuleError.Enrich(thisResolvable.ModuleSpec);
+        }
+
+        var script = new CompiledScript(thisResolvable.ModuleSpec, document, requirements, runtimeModule) {
             ResolvableParent = resolvableParent,
         };
 
@@ -254,61 +270,74 @@ public partial class CompiledScript : CompiledLocalModule {
         .Bind(resolvableInfo => resolvableInfo.Compiled)
         .IfNone(() => Fin.Fail<Compiled>(Error.New($"No resolvable found for {moduleSpec}.")));
 
-    private static CompiledLocalArchiveModule GetRuntimeModule(string sourceRoot, RequirementGroup requirements) {
-        var assembly = Assembly.GetExecutingAssembly();
-        var assemblyName = assembly.GetName().Name;
-        var resourcePrefix = $"{assemblyName}.Resources.RuntimeModule.";
+    private static Fin<CompiledLocalArchiveModule> CreateRuntimeModule(string sourceRoot, RequirementGroup requirements) =>
+        SharedRuntimeModule.Value.Map(data => {
+            // Build a synthetic spec per script and hash it from the DLL bytes
+            // to avoid filesystem access for embedded resources.
+            var relativePath = $"embedded/{RuntimeModuleName}/{RuntimeModuleName}.psd1";
+            var fullPath = Path.Combine(sourceRoot, relativePath);
+            var spec = new PathedModuleSpec(sourceRoot, fullPath);
+            spec.SetHash(SHA256.HashData(data.DllBytes));
 
-        var dllResourceName = $"{resourcePrefix}{RuntimeModuleName}.dll";
-        var psd1ResourceName = $"{resourcePrefix}{RuntimeModuleName}.psd1";
+            return new CompiledLocalArchiveModule(spec, requirements, data.ArchiveBytes, data.Manifest) {
+                ResolvableParent = null!
+            };
+        });
 
-        using var dllStream = assembly.GetManifestResourceStream(dllResourceName)
-            ?? throw new InvalidOperationException($"Embedded runtime module DLL resource '{dllResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
-        using var psd1Stream = assembly.GetManifestResourceStream(psd1ResourceName)
-            ?? throw new InvalidOperationException($"Embedded runtime module PSD1 resource '{psd1ResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+    private static Fin<RuntimeModuleData> LoadRuntimeModuleData() {
+        try {
+            var assembly = Assembly.GetExecutingAssembly();
+            var assemblyName = assembly.GetName().Name;
+            var resourcePrefix = $"{assemblyName}.Resources.RuntimeModule.";
 
-        using var dllMemoryStream = new MemoryStream();
-        dllStream.CopyTo(dllMemoryStream);
-        var dllBytes = dllMemoryStream.ToArray();
+            var dllResourceName = $"{resourcePrefix}{RuntimeModuleName}.dll";
+            var psd1ResourceName = $"{resourcePrefix}{RuntimeModuleName}.psd1";
 
-        using var psd1MemoryStream = new MemoryStream();
-        psd1Stream.CopyTo(psd1MemoryStream);
-        var psd1Bytes = psd1MemoryStream.ToArray();
+            using var dllStream = assembly.GetManifestResourceStream(dllResourceName);
+            if (dllStream is null) {
+                return Error.New($"Embedded runtime module DLL resource '{dllResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            }
 
-        // Build zip archive in-memory with both files at root level.
-        var archiveBytes = BuildRuntimeModuleZip(dllBytes, psd1Bytes);
+            using var psd1Stream = assembly.GetManifestResourceStream(psd1ResourceName);
+            if (psd1Stream is null) {
+                return Error.New($"Embedded runtime module PSD1 resource '{psd1ResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            }
 
-        // Parse manifest from PSD1 bytes via PowerShell.
-        var psd1Content = Encoding.UTF8.GetString(psd1Bytes);
-        var manifestResult = Program.RunPowerShell(psd1Content);
-        var manifest = manifestResult.Match(
-            Succ: objects => (Hashtable)objects[0].BaseObject,
-            Fail: error => throw new InvalidOperationException($"Failed to parse runtime module manifest: {error}")
-        );
+            using var dllMemoryStream = new MemoryStream();
+            dllStream.CopyTo(dllMemoryStream);
+            var dllBytes = dllMemoryStream.ToArray();
 
-        // Build PathedModuleSpec with synthetic path. Hash computed from DLL bytes
-        // and set directly to avoid filesystem access for embedded resources.
-        var relativePath = $"embedded/{RuntimeModuleName}/{RuntimeModuleName}.psd1";
-        var fullPath = Path.Combine(sourceRoot, relativePath);
-        var spec = new PathedModuleSpec(sourceRoot, fullPath);
+            using var psd1MemoryStream = new MemoryStream();
+            psd1Stream.CopyTo(psd1MemoryStream);
+            var psd1Bytes = psd1MemoryStream.ToArray();
 
-        var hash = SHA256.HashData(dllBytes);
-        spec.SetHash(hash);
+            // Build zip archive in-memory with both files at root level.
+            var archiveBytes = BuildRuntimeModuleZip(dllBytes, psd1Bytes);
 
-        return new CompiledLocalArchiveModule(spec, requirements, archiveBytes, manifest) {
-            ResolvableParent = null!
-        };
+            // Parse manifest from PSD1 bytes via PowerShell.
+            var psd1Content = Encoding.UTF8.GetString(psd1Bytes);
+            var manifestResult = Program.RunPowerShell(psd1Content);
+            if (manifestResult.IsErr(out var manifestError, out var objects)) return manifestError;
+
+            if (objects.Count == 0 || objects[0].BaseObject is not Hashtable manifest) {
+                return Error.New($"Embedded runtime module manifest '{psd1ResourceName}' did not produce a hashtable.");
+            }
+
+            return new RuntimeModuleData(dllBytes, archiveBytes, manifest);
+        } catch (Exception ex) {
+            return Error.New("Failed to load the embedded runtime module.", ex);
+        }
     }
 
     private static byte[] BuildRuntimeModuleZip(byte[] dllBytes, byte[] psd1Bytes) {
         using var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true)) {
-            var dllEntry = archive.CreateEntry($"{RuntimeModuleName}.dll", CompressionLevel.Optimal);
+            var dllEntry = archive.CreateReproducibleEntry($"{RuntimeModuleName}.dll");
             using (var dllEntryStream = dllEntry.Open()) {
                 dllEntryStream.Write(dllBytes, 0, dllBytes.Length);
             }
 
-            var psd1Entry = archive.CreateEntry($"{RuntimeModuleName}.psd1", CompressionLevel.Optimal);
+            var psd1Entry = archive.CreateReproducibleEntry($"{RuntimeModuleName}.psd1");
             using (var psd1EntryStream = psd1Entry.Open()) {
                 psd1EntryStream.Write(psd1Bytes, 0, psd1Bytes.Length);
             }
