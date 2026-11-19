@@ -1,6 +1,9 @@
 Using module ../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1
 using module PSScriptAnalyzer
 
+[CmdletBinding()]
+param()
+
 Invoke-RunMain $PSCmdlet {
     $Local:Results = Invoke-ScriptAnalyzer `
         -Path $PSSCriptRoot/../src `
