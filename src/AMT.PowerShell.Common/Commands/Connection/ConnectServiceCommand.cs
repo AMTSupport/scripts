@@ -49,13 +49,14 @@ public sealed class ConnectServiceCommand : PSCmdlet {
     private int _couldNotConnectCode;
     private int _notMatchingAccountsCode;
 
-    /// <summary>One or more service names to connect to; accepted values are <c>ExchangeOnline</c>, <c>SecurityComplience</c>, and <c>Graph</c>.</summary>
+    /// <summary>One or more service names to connect to; accepted values are <c>ExchangeOnline</c>, <c>SecurityComplience</c>, <c>Graph</c>, and <c>AzureAD</c>.</summary>
     [Parameter(Mandatory = true, Position = 0)]
     [Alias("Service")]
     [ValidateSet(
         ConnectionRuntime.ExchangeOnline,
         ConnectionRuntime.SecurityCompliance,
-        ConnectionRuntime.Graph)]
+        ConnectionRuntime.Graph,
+        ConnectionRuntime.AzureAD)]
     public string[] Services { get; set; } = [];
 
     /// <summary>Permission scopes to request when connecting; primarily used for Microsoft Graph.</summary>

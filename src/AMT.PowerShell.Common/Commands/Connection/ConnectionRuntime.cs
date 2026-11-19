@@ -20,6 +20,7 @@ internal static class ConnectionRuntime {
     // Intentionally misspelled: existing scripts pass "SecurityComplience".
     internal const string SecurityCompliance = "SecurityComplience";
     internal const string Graph = "Graph";
+    internal const string AzureAD = "AzureAD";
 
     internal static Func<string, ServiceDefinition?>? ServiceResolverOverride { get; set; }
 
@@ -67,6 +68,11 @@ internal static class ConnectionRuntime {
                 connect: ConnectGraph,
                 disconnect: () => RunCommand("Disconnect-MgGraph"),
                 isValid: GraphIsValid),
+            [AzureAD] = new ServiceDefinition(
+                AzureAD,
+                context: () => RunScalar("try { (Get-AzureADCurrentSessionInfo).Account.Id } catch { $null }"),
+                connect: (_, _) => RunCommand("Connect-AzureAD"),
+                disconnect: () => RunCommand("Disconnect-AzureAD")),
         };
 
     private static void ConnectGraph(string[]? scopes, SecureString? accessToken) {
