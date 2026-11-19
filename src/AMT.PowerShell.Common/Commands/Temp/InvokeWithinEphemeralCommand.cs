@@ -37,8 +37,11 @@ public sealed class InvokeWithinEphemeralCommand : PSCmdlet {
             var results = this.ScriptBlock.Invoke();
             this.WriteObject(results, enumerateCollection: true);
         } finally {
-            this.SessionState.Path.SetLocation(originalLocation);
-            TempFolderOperations.TryDelete(folder);
+            try {
+                this.SessionState.Path.SetLocation(originalLocation);
+            } finally {
+                TempFolderOperations.TryDelete(folder);
+            }
         }
     }
 }

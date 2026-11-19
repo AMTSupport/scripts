@@ -70,6 +70,44 @@ public sealed class TempCommandTests {
     }
 
     [Test]
+    public void GetNamedTempFolder_RejectsNonSegmentNames() {
+        foreach (var name in new[] { ".", "..", "nested/child" }) {
+            var result = InvokeTempCommand("Get-NamedTempFolder", powerShell => {
+                powerShell.AddParameter("Name", name);
+            });
+
+            Assert.Multiple(() => {
+                Assert.That(result.ThrownException, Is.Not.Null, $"Name '{name}' must be rejected.");
+                Assert.That(result.Output, Is.Empty);
+            });
+        }
+    }
+
+    [Test]
+    public void GetNamedTempFolder_RejectsRootedName_AndKeepsTargetIntact() {
+        var outsideRoot = Path.Combine(Path.GetTempPath(), $"amt-temp-outside-{Guid.NewGuid():N}");
+        var markerFile = Path.Combine(outsideRoot, "keep.txt");
+        Directory.CreateDirectory(outsideRoot);
+        File.WriteAllText(markerFile, "keep-content");
+
+        try {
+            var result = InvokeTempCommand("Get-NamedTempFolder", powerShell => {
+                powerShell.AddParameter("Name", outsideRoot);
+                powerShell.AddParameter("ForceEmpty", true);
+            });
+
+            Assert.Multiple(() => {
+                Assert.That(result.ThrownException, Is.Not.Null);
+                Assert.That(result.Output, Is.Empty);
+                Assert.That(Directory.Exists(outsideRoot), Is.True);
+                Assert.That(File.Exists(markerFile), Is.True);
+            });
+        } finally {
+            TryDeleteDirectory(outsideRoot);
+        }
+    }
+
+    [Test]
     public void GetUniqueTempFolder_ReturnsUniqueExistingFolders() {
         string? first = null;
         string? second = null;

@@ -6,7 +6,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using AMT.PowerShell.Common.Commands.Lock;
 
 namespace AMT.PowerShell.Common.Tests.Commands.Lock;
@@ -127,6 +129,8 @@ public sealed class LockCommandTests {
         var lockPath = CreateUniqueLockPath("retry");
         FileStream? blocker = null;
         FileStream? acquired = null;
+        var results = new Collection<PSObject>();
+        RuntimeException? thrownException = null;
 
         try {
             var directory = Path.GetDirectoryName(lockPath);
@@ -136,28 +140,39 @@ public sealed class LockCommandTests {
 
             blocker = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
-            var releaseTask = Task.Run(async () => {
-                await Task.Delay(250);
-                blocker.Dispose();
-                blocker = null;
-            });
+            using var runspace = CreateLockRunspace();
+            using var powerShell = System.Management.Automation.PowerShell.Create();
+            powerShell.Runspace = runspace;
+            powerShell.AddCommand("Wait-LockFile");
+            powerShell.AddParameter("LockPath", lockPath);
+            powerShell.AddParameter("LockOwner", "RetryOwner");
 
             var stopwatch = Stopwatch.StartNew();
-            var result = InvokeLockCommand("Wait-LockFile", powerShell => {
-                powerShell.AddParameter("LockPath", lockPath);
-                powerShell.AddParameter("LockOwner", "RetryOwner");
+            var invocationTask = Task.Run(() => {
+                try {
+                    powerShell.Invoke(input: null, results);
+                } catch (RuntimeException exception) {
+                    thrownException = exception;
+                }
             });
+
+            Assert.That(WaitForPipelineStart(powerShell, TimeSpan.FromSeconds(10)), Is.True);
+
+            // Hold the blocker past the first acquisition attempt so the cmdlet retries.
+            Thread.Sleep(300);
+            blocker.Dispose();
+            blocker = null;
+
+            invocationTask.GetAwaiter().GetResult();
             stopwatch.Stop();
 
-            releaseTask.GetAwaiter().GetResult();
-
             Assert.Multiple(() => {
-                Assert.That(result.ThrownException, Is.Null);
-                Assert.That(result.Errors, Is.Empty);
-                Assert.That(result.Output, Has.Count.EqualTo(1));
+                Assert.That(thrownException, Is.Null);
+                Assert.That(powerShell.Streams.Error, Is.Empty);
+                Assert.That(results, Has.Count.EqualTo(1));
             });
 
-            acquired = result.Output[0].BaseObject as FileStream;
+            acquired = results[0].BaseObject as FileStream;
             Assert.Multiple(() => {
                 Assert.That(acquired, Is.Not.Null);
                 Assert.That(stopwatch.ElapsedMilliseconds, Is.GreaterThanOrEqualTo(900));
@@ -170,7 +185,7 @@ public sealed class LockCommandTests {
     }
 
     [Test]
-    public void ReleaseLockFile_ClosesHandleAndRemovesFile() {
+    public void ReleaseLockFile_ClosesHandleAndReleasesLock() {
         var lockPath = CreateUniqueLockPath("release");
         FileStream? handle = null;
 
@@ -195,9 +210,13 @@ public sealed class LockCommandTests {
             Assert.Multiple(() => {
                 Assert.That(releaseResult.ThrownException, Is.Null);
                 Assert.That(releaseResult.Errors, Is.Empty);
-                Assert.That(File.Exists(lockPath), Is.False);
                 Assert.That(handle!.SafeFileHandle.IsClosed, Is.True);
+                Assert.That(IsLockReleased(lockPath), Is.True);
             });
+
+            if (!DeletesLockFileOnRelease) {
+                Assert.That(File.Exists(lockPath), Is.True, "Unix keeps the lock file as metadata.");
+            }
         } finally {
             handle?.Dispose();
             TryDeleteFile(lockPath);
@@ -205,7 +224,7 @@ public sealed class LockCommandTests {
     }
 
     [Test]
-    public void InvokeUnderLock_ExecutesScriptBlockWithArgumentsAndCleansLock() {
+    public void InvokeUnderLock_ExecutesScriptBlockWithArgumentsAndReleasesLock() {
         var resourceId = $"resource-{Guid.NewGuid():N}";
         var sanitizedResource = Sanitize(resourceId);
 
@@ -236,11 +255,14 @@ public sealed class LockCommandTests {
         var lockPath = parts[0];
         var value = parts[1];
 
-        Assert.Multiple(() => {
-            Assert.That(value, Is.EqualTo("7"));
-            Assert.That(File.Exists(lockPath), Is.False);
-            Assert.That(FindLockFilesForResource(sanitizedResource), Is.Empty);
-        });
+        try {
+            Assert.Multiple(() => {
+                Assert.That(value, Is.EqualTo("7"));
+                Assert.That(IsLockReleased(lockPath), Is.True);
+            });
+        } finally {
+            TryDeleteFile(lockPath);
+        }
     }
 
     [Test]
@@ -266,14 +288,34 @@ public sealed class LockCommandTests {
         });
 
         var lockPath = result.Output.Count > 0 ? result.Output[0].BaseObject as string : null;
-        if (!string.IsNullOrWhiteSpace(lockPath)) {
-            Assert.That(File.Exists(lockPath), Is.False);
+        try {
+            if (!string.IsNullOrWhiteSpace(lockPath)) {
+                Assert.That(IsLockReleased(lockPath!), Is.True);
+            }
+        } finally {
+            if (!string.IsNullOrWhiteSpace(lockPath)) {
+                TryDeleteFile(lockPath!);
+            }
         }
-
-        Assert.That(FindLockFilesForResource(sanitizedResource), Is.Empty);
     }
 
-    private static CommandInvocationResult InvokeLockCommand(string commandName, Action<System.Management.Automation.PowerShell> configureCommand) {
+    private static bool DeletesLockFileOnRelease =>
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+    private static bool IsLockReleased(string lockPath) {
+        if (!File.Exists(lockPath)) {
+            return true;
+        }
+
+        try {
+            using var handle = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        } catch (IOException) {
+            return false;
+        }
+    }
+
+    private static Runspace CreateLockRunspace() {
         var initialSessionState = InitialSessionState.CreateDefault2();
         initialSessionState.Commands.Add(new SessionStateCmdletEntry(
             "Get-LockPath",
@@ -292,8 +334,27 @@ public sealed class LockCommandTests {
             typeof(InvokeUnderLockCommand),
             helpFileName: null));
 
-        using var runspace = RunspaceFactory.CreateRunspace(initialSessionState);
+        var runspace = RunspaceFactory.CreateRunspace(initialSessionState);
         runspace.Open();
+        return runspace;
+    }
+
+    private static bool WaitForPipelineStart(System.Management.Automation.PowerShell powerShell, TimeSpan timeout) {
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < timeout) {
+            var state = powerShell.InvocationStateInfo.State;
+            if (state is not (PSInvocationState.NotStarted or PSInvocationState.Running)) {
+                return true;
+            }
+
+            Thread.Sleep(10);
+        }
+
+        return false;
+    }
+
+    private static CommandInvocationResult InvokeLockCommand(string commandName, Action<System.Management.Automation.PowerShell> configureCommand) {
+        using var runspace = CreateLockRunspace();
 
         using var powerShell = System.Management.Automation.PowerShell.Create();
         powerShell.Runspace = runspace;
@@ -322,11 +383,6 @@ public sealed class LockCommandTests {
         Path.GetTempPath(),
         "amt-lock-tests",
         $"{prefix}-{Guid.NewGuid():N}.lock");
-
-    private static string[] FindLockFilesForResource(string sanitizedResource) {
-        var pattern = $"AMT_*_{sanitizedResource}.lock";
-        return Directory.GetFiles(Path.GetTempPath(), pattern, SearchOption.TopDirectoryOnly);
-    }
 
     private static string Sanitize(string value) {
         var builder = new StringBuilder(value.Length);

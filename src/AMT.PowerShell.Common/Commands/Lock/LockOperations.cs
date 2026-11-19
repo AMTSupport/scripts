@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -44,8 +45,13 @@ internal static class LockOperations {
         while (true) {
             try {
                 var handle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                WriteMetadata(handle, lockOwner);
-                return handle;
+                try {
+                    WriteMetadata(handle, lockOwner);
+                    return handle;
+                } catch {
+                    handle.Dispose();
+                    throw;
+                }
             } catch (IOException exception) {
                 if (!ShouldRetryLockAcquisition(exception)) {
                     throw;
@@ -76,8 +82,7 @@ internal static class LockOperations {
 
         var message = exception.Message;
         return message.IndexOf("used by another process", StringComparison.OrdinalIgnoreCase) >= 0
-            || message.IndexOf("sharing violation", StringComparison.OrdinalIgnoreCase) >= 0
-            || message.IndexOf("lock", StringComparison.OrdinalIgnoreCase) >= 0;
+            || message.IndexOf("sharing violation", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     internal static void ReleaseLock(IDisposable? lockHandle, string? lockPath) {
@@ -89,6 +94,13 @@ internal static class LockOperations {
         }
 
         if (string.IsNullOrWhiteSpace(lockPath)) {
+            return;
+        }
+
+        // Unlinking a lock file on Unix would split the lock across inodes;
+        // disposing the handle already released it.
+        // Keep the file as diagnostic metadata.
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
             return;
         }
 

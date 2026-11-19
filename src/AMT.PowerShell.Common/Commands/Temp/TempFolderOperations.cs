@@ -4,7 +4,7 @@ namespace AMT.PowerShell.Common.Commands.Temp;
 
 internal static class TempFolderOperations {
     internal static string GetNamed(string name, bool forceEmpty) {
-        var folder = Path.Combine(Path.GetTempPath(), name);
+        var folder = ResolveFolder(name);
 
         if (forceEmpty && Directory.Exists(folder)) {
             Directory.Delete(folder, recursive: true);
@@ -27,4 +27,29 @@ internal static class TempFolderOperations {
         } catch {
         }
     }
+
+    private static string ResolveFolder(string name) {
+        if (string.IsNullOrWhiteSpace(name)
+            || Path.IsPathRooted(name)
+            || name.IndexOf(Path.DirectorySeparatorChar) >= 0
+            || name.IndexOf(Path.AltDirectorySeparatorChar) >= 0
+            || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || name is "." or "..") {
+            throw new ArgumentException($"Temp folder name must be a single path segment, got '{name}'.", nameof(name));
+        }
+
+        var tempRoot = EnsureTrailingSeparator(Path.GetFullPath(Path.GetTempPath()));
+        var folder = Path.GetFullPath(Path.Combine(tempRoot, name));
+        if (folder.Length <= tempRoot.Length
+            || !folder.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase)) {
+            throw new ArgumentException($"Temp folder name must resolve inside '{tempRoot}', got '{name}'.", nameof(name));
+        }
+
+        return folder;
+    }
+
+    private static string EnsureTrailingSeparator(string path) =>
+        path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+            ? path
+            : path + Path.DirectorySeparatorChar;
 }
