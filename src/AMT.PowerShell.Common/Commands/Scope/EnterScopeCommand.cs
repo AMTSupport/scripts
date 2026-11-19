@@ -84,6 +84,11 @@ public sealed class EnterScopeCommand : PSCmdlet {
         this.SessionState.PSVariable.GetValue("MyInvocation") as InvocationInfo ?? this.MyInvocation;
 
     private bool IsVerbose() {
+        // A bound -Verbose switch overrides the preference for this command.
+        if (this.MyInvocation.BoundParameters.TryGetValue("Verbose", out var bound)) {
+            return bound is SwitchParameter verbose && verbose.IsPresent;
+        }
+
         var value = this.SessionState.PSVariable.GetValue("VerbosePreference");
         if (value is ActionPreference preference) {
             return preference == ActionPreference.Continue;

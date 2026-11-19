@@ -35,26 +35,34 @@ public sealed class ExitScopeCommand : PSCmdlet {
     protected override void ProcessRecord() {
         var runspace = ScopeStack.RequireRunspace();
 
-        if (ScopeStack.TryPeek(runspace, out var frame) && frame is not null) {
-            frame.Stopwatch.Stop();
+        try {
+            if (ScopeStack.TryPeek(runspace, out var frame) && frame is not null) {
+                frame.Stopwatch.Stop();
 
-            if (IsVerbose()) {
-                var scopeName = ScopeStack.FormatName(runspace, isExit: true);
-                var returnValue = ScopeFormatting.FormatValue(this.ReturnValue, formatter: null);
+                if (IsVerbose()) {
+                    var scopeName = ScopeStack.FormatName(runspace, isExit: true);
+                    var returnValue = ScopeFormatting.FormatValue(this.ReturnValue, formatter: null);
 
-                var message = scopeName + "\nExecution Time: " + frame.Stopwatch.ElapsedMilliseconds + "ms";
-                if (!string.IsNullOrEmpty(returnValue)) {
-                    message += "\n" + returnValue;
+                    var message = scopeName + "\nExecution Time: " + frame.Stopwatch.ElapsedMilliseconds + "ms";
+                    if (!string.IsNullOrEmpty(returnValue)) {
+                        message += "\n" + returnValue;
+                    }
+
+                    this.WriteInformation("❮❮ " + message, Array.Empty<string>());
                 }
-
-                this.WriteInformation("❮❮ " + message, Array.Empty<string>());
             }
+        } finally {
+            // Diagnostic formatting must not leave the frame on the stack.
+            ScopeStack.TryPop(runspace, out _);
         }
-
-        ScopeStack.TryPop(runspace, out _);
     }
 
     private bool IsVerbose() {
+        // A bound -Verbose switch overrides the preference for this command.
+        if (this.MyInvocation.BoundParameters.TryGetValue("Verbose", out var bound)) {
+            return bound is SwitchParameter verbose && verbose.IsPresent;
+        }
+
         var value = this.SessionState.PSVariable.GetValue("VerbosePreference");
         if (value is ActionPreference preference) {
             return preference == ActionPreference.Continue;
