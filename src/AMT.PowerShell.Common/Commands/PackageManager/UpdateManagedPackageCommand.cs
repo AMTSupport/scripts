@@ -38,10 +38,14 @@ public sealed class UpdateManagedPackageCommand : PSCmdlet {
             return;
         }
 
-        var (exitCode, output) = PackageManagerOperations.Update(manager, this.PackageName);
-        if (exitCode != 0) {
+        var (exitCode, output, error) = PackageManagerOperations.Update(manager, this.PackageName);
+        if (error is not null || !PackageManagerOperations.IsUpdateSuccess(exitCode)) {
+            var exception = error is not null
+                ? new System.InvalidOperationException($"Package update failed: {error.Message}", error)
+                : new System.InvalidOperationException($"Package update failed (exit {exitCode}): {output}");
+
             this.WriteError(new ErrorRecord(
-                new System.InvalidOperationException($"Package update failed (exit {exitCode}): {output}"),
+                exception,
                 "PackageUpdateFailed",
                 ErrorCategory.InvalidOperation,
                 this.PackageName));

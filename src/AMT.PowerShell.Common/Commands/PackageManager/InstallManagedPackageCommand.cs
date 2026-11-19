@@ -41,11 +41,18 @@ public sealed class InstallManagedPackageCommand : PSCmdlet {
     protected override void ProcessRecord() {
         var manager = PackageManagerOperations.DetectManager();
         if (manager == PackageManagerKind.Unsupported) {
-            this.WriteError(new ErrorRecord(
+            var unavailable = new ErrorRecord(
                 new System.NotSupportedException("No supported package manager found on this platform."),
                 "UnsupportedPackageManager",
                 ErrorCategory.NotImplemented,
-                targetObject: null));
+                targetObject: null);
+
+            if (this.NoFail) {
+                this.WriteError(unavailable);
+            } else {
+                this.ThrowTerminatingError(unavailable);
+            }
+
             return;
         }
 
@@ -53,18 +60,22 @@ public sealed class InstallManagedPackageCommand : PSCmdlet {
             return;
         }
 
-        var (exitCode, output) = PackageManagerOperations.Install(manager, this.PackageName, this.Sha256);
-        if (exitCode != 0) {
-            var error = new ErrorRecord(
-                new System.InvalidOperationException($"Package installation failed (exit {exitCode}): {output}"),
+        var (exitCode, output, error) = PackageManagerOperations.Install(manager, this.PackageName, this.Sha256);
+        if (error is not null || !PackageManagerOperations.IsInstallSuccess(exitCode)) {
+            var exception = error is not null
+                ? new System.InvalidOperationException($"Package installation failed: {error.Message}", error)
+                : new System.InvalidOperationException($"Package installation failed (exit {exitCode}): {output}");
+
+            var failure = new ErrorRecord(
+                exception,
                 "PackageInstallFailed",
                 ErrorCategory.InvalidOperation,
                 this.PackageName);
 
             if (this.NoFail) {
-                this.WriteError(error);
+                this.WriteError(failure);
             } else {
-                this.ThrowTerminatingError(error);
+                this.ThrowTerminatingError(failure);
             }
         }
     }

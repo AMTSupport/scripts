@@ -16,6 +16,7 @@ public sealed class PackageManagerCommandTests {
     public void TearDown() {
         PackageManagerOperations.OsEnvironmentOverride = null;
         PackageManagerOperations.ProcessRunnerOverride = null;
+        PackageManagerOperations.ProcessStartOverride = null;
         PackageManagerOperations.ExecutableExistsOverride = null;
     }
 
@@ -92,6 +93,62 @@ public sealed class PackageManagerCommandTests {
     public void IsInstalled_ReturnsFalse_WhenProcessExitsNonZero() {
         PackageManagerOperations.ProcessRunnerOverride = (_, _) => (1, string.Empty);
         Assert.That(PackageManagerOperations.IsInstalled(PackageManagerKind.Chocolatey, "not-installed"), Is.False);
+    }
+
+    [Test]
+    public void IsInstalled_PassesLocalOnly_WhenChocolateyOne() {
+        // Chocolatey 1.x searches remote feeds for list unless --local-only is passed.
+        string[]? listArgs = null;
+        PackageManagerOperations.ProcessRunnerOverride = (_, args) => {
+            if (args[0] == "--version") {
+                return (0, "1.4.0");
+            }
+
+            listArgs = args;
+            return (0, "git|2.46.0");
+        };
+
+        Assert.Multiple(() => {
+            Assert.That(PackageManagerOperations.IsInstalled(PackageManagerKind.Chocolatey, "git"), Is.True);
+            Assert.That(listArgs, Does.Contain("--local-only"));
+        });
+    }
+
+    [Test]
+    public void IsInstalled_OmitsLocalOnly_WhenChocolateyTwo() {
+        // Chocolatey 2.x lists local packages by default.
+        string[]? listArgs = null;
+        PackageManagerOperations.ProcessRunnerOverride = (_, args) => {
+            if (args[0] == "--version") {
+                return (0, "2.2.2");
+            }
+
+            listArgs = args;
+            return (0, "git|2.46.0");
+        };
+
+        Assert.Multiple(() => {
+            Assert.That(PackageManagerOperations.IsInstalled(PackageManagerKind.Chocolatey, "git"), Is.True);
+            Assert.That(listArgs, Does.Not.Contain("--local-only"));
+        });
+    }
+
+    [Test]
+    public void IsInstalled_PassesLocalOnly_WhenVersionUnknown() {
+        string[]? listArgs = null;
+        PackageManagerOperations.ProcessRunnerOverride = (_, args) => {
+            if (args[0] == "--version") {
+                return (1, "boom");
+            }
+
+            listArgs = args;
+            return (0, "git|2.46.0");
+        };
+
+        Assert.Multiple(() => {
+            Assert.That(PackageManagerOperations.IsInstalled(PackageManagerKind.Chocolatey, "git"), Is.True);
+            Assert.That(listArgs, Does.Contain("--local-only"));
+        });
     }
 
     // ── Test-ManagedPackage cmdlet ───────────────────────────────────────────
@@ -239,7 +296,21 @@ public sealed class PackageManagerCommandTests {
         PackageManagerOperations.OsEnvironmentOverride = () => "Linux";
 
         var invocation = InvokeCommand("Install-ManagedPackage", ("PackageName", "git"));
-        Assert.That(invocation.HadErrors, Is.True);
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.True);
+            Assert.That(invocation.Results, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void InstallManagedPackage_WritesError_WhenNoFailAndUnsupportedPlatform() {
+        PackageManagerOperations.OsEnvironmentOverride = () => "Linux";
+
+        var invocation = InvokeCommand("Install-ManagedPackage", ("PackageName", "git"), ("NoFail", true));
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.True);
+            Assert.That(invocation.Results, Is.Empty);
+        });
     }
 
     [Test]
@@ -254,6 +325,54 @@ public sealed class PackageManagerCommandTests {
             ("NoFail", true));
 
         Assert.That(invocation.HadErrors, Is.True);
+    }
+
+    [TestCase(3010)]
+    [TestCase(1641)]
+    public void InstallManagedPackage_Succeeds_WhenRebootCode(int exitCode) {
+        // MSI reboot codes mean the install succeeded but a reboot is pending.
+        PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
+        PackageManagerOperations.ExecutableExistsOverride = _ => true;
+        PackageManagerOperations.ProcessRunnerOverride = (_, _) => (exitCode, string.Empty);
+
+        var invocation = InvokeCommand("Install-ManagedPackage", ("PackageName", "git"));
+        Assert.That(invocation.HadErrors, Is.False);
+    }
+
+    [Test]
+    public void InstallManagedPackage_WritesError_WhenProcessCannotStart() {
+        // Executable disappearing between detection and launch must use the failure path.
+        PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
+        PackageManagerOperations.ExecutableExistsOverride = _ => true;
+        PackageManagerOperations.ProcessStartOverride = _ =>
+            throw new System.ComponentModel.Win32Exception("cannot find the file");
+
+        var invocation = InvokeCommand(
+            "Install-ManagedPackage",
+            ("PackageName", "git"),
+            ("NoFail", true));
+
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.True);
+            Assert.That(invocation.Errors, Has.Count.EqualTo(1));
+            Assert.That(invocation.Errors[0].Exception, Is.TypeOf<System.InvalidOperationException>());
+            Assert.That(invocation.Errors[0].Exception?.InnerException,
+                Is.TypeOf<System.ComponentModel.Win32Exception>());
+        });
+    }
+
+    [Test]
+    public void InstallManagedPackage_Terminates_WhenProcessCannotStart() {
+        PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
+        PackageManagerOperations.ExecutableExistsOverride = _ => true;
+        PackageManagerOperations.ProcessStartOverride = _ =>
+            throw new System.ComponentModel.Win32Exception("cannot find the file");
+
+        var invocation = InvokeCommand("Install-ManagedPackage", ("PackageName", "git"));
+        Assert.Multiple(() => {
+            Assert.That(invocation.HadErrors, Is.True);
+            Assert.That(invocation.Results, Is.Empty);
+        });
     }
 
     // ── Uninstall-ManagedPackage cmdlet ──────────────────────────────────────
@@ -281,6 +400,25 @@ public sealed class PackageManagerCommandTests {
         Assert.That(invocation.HadErrors, Is.True);
     }
 
+    [Test]
+    public void UninstallManagedPackage_WritesError_WhenNoFailAndUnsupportedPlatform() {
+        PackageManagerOperations.OsEnvironmentOverride = () => "Linux";
+
+        var invocation = InvokeCommand("Uninstall-ManagedPackage", ("PackageName", "git"), ("NoFail", true));
+        Assert.That(invocation.HadErrors, Is.True);
+    }
+
+    [TestCase(1605)]
+    [TestCase(1614)]
+    public void UninstallManagedPackage_Succeeds_WhenPackageAlreadyAbsent(int exitCode) {
+        PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
+        PackageManagerOperations.ExecutableExistsOverride = _ => true;
+        PackageManagerOperations.ProcessRunnerOverride = (_, _) => (exitCode, string.Empty);
+
+        var invocation = InvokeCommand("Uninstall-ManagedPackage", ("PackageName", "git"));
+        Assert.That(invocation.HadErrors, Is.False);
+    }
+
     // ── Update-ManagedPackage cmdlet ─────────────────────────────────────────
 
     [Test]
@@ -304,6 +442,17 @@ public sealed class PackageManagerCommandTests {
 
         var invocation = InvokeCommand("Update-ManagedPackage", ("PackageName", "git"));
         Assert.That(invocation.HadErrors, Is.True);
+    }
+
+    [Test]
+    public void UpdateManagedPackage_Succeeds_WhenNoUpdateAvailable() {
+        // Enhanced exit codes report 2 when the package is already current.
+        PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
+        PackageManagerOperations.ExecutableExistsOverride = _ => true;
+        PackageManagerOperations.ProcessRunnerOverride = (_, _) => (2, string.Empty);
+
+        var invocation = InvokeCommand("Update-ManagedPackage", ("PackageName", "git"));
+        Assert.That(invocation.HadErrors, Is.False);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -333,13 +482,24 @@ public sealed class PackageManagerCommandTests {
             ps.AddParameter(name, value);
         }
 
-        var results = ps.Invoke();
-        var errors = ps.Streams.Error.Select(e => e.ToString()).ToArray();
-        return new CommandResult(results, ps.HadErrors, errors);
+        var results = new List<PSObject>();
+        var caught = new List<ErrorRecord>();
+
+        try {
+            foreach (var result in ps.Invoke()) {
+                results.Add(result);
+            }
+        } catch (RuntimeException ex) {
+            // Terminating errors stop the pipeline and surface as an exception.
+            caught.Add(new ErrorRecord(ex, "InvocationFailed", ErrorCategory.NotSpecified, null));
+        }
+
+        var errors = ps.Streams.Error.Concat(caught).ToList();
+        return new CommandResult(results, ps.HadErrors || caught.Count > 0, errors);
     }
 
     private sealed record CommandResult(
         IReadOnlyList<PSObject> Results,
         bool HadErrors,
-        IReadOnlyList<string> Errors);
+        IReadOnlyList<ErrorRecord> Errors);
 }
