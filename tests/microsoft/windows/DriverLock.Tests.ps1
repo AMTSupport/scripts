@@ -176,6 +176,8 @@ Describe 'Driver Lock Functions' {
         It 'Should not error if lock file missing' {
             $LockPath = Join-Path ([System.IO.Path]::GetTempPath()) "AMT_TestLock_$([Guid]::NewGuid().ToString('N')).lock";
             $Handle = Wait-LockFile -LockPath $LockPath -LockOwner 'Test';
+            $Handle.Close();
+            $Handle = $null;
             Remove-Item -Path $LockPath -Force;
             { Release-LockFile -LockHandle $Handle -LockPath $LockPath } | Should -Not -Throw;
         }
