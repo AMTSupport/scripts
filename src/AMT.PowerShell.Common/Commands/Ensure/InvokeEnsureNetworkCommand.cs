@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Management.Automation;
 using System.Net.NetworkInformation; // Ping, PingReply, IPStatus
@@ -7,6 +7,8 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 using System.Threading;
+using CliWrap;
+using CliWrap.Buffered;
 
 namespace AMT.PowerShell.Common.Commands.Ensure;
 
@@ -95,7 +97,7 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
         try {
             WriteWifiProfile(tempFile, name, ssidHex, plainPassword);
 
-            var addProfileExitCode = RunNetsh($"wlan add profile filename=\"{tempFile}\"");
+            var addProfileExitCode = RunNetsh("wlan", "add", "profile", $"filename={tempFile}");
             if (addProfileExitCode != 0) {
                 this.ThrowTerminatingError(new ErrorRecord(
                     new InvalidOperationException(
@@ -106,8 +108,8 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
                 return false;
             }
 
-            RunNetsh($"wlan show profiles {name} key=clear");
-            RunNetsh($"wlan connect name=\"{name}\"");
+            RunNetsh("wlan", "show", "profiles", name, "key=clear");
+            RunNetsh("wlan", "connect", $"name={name}");
         } finally {
             try { File.Delete(tempFile); } catch { }
         }
@@ -137,25 +139,24 @@ public sealed class InvokeEnsureNetworkCommand : PSCmdlet {
         }
     }
 
-    private int RunNetsh(string args) {
+    private int RunNetsh(params string[] args) {
         if (ProcessRunnerOverride is not null) {
-            return ProcessRunnerOverride("netsh", args);
+            return ProcessRunnerOverride("netsh", string.Join(" ", args));
         }
 
-        using var proc = Process.Start(new ProcessStartInfo {
-            FileName = "netsh",
-            Arguments = args,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
+        try {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var result = Cli.Wrap("netsh")
+                .WithArguments(args)
+                .WithValidation(CommandResultValidation.None)
+                .ExecuteBufferedAsync(timeout.Token)
+                .GetAwaiter()
+                .GetResult();
 
-        if (proc is null) {
+            return result.ExitCode;
+        } catch (Exception ex) when (ex is OperationCanceledException or Win32Exception or InvalidOperationException) {
             return -1;
         }
-
-        return proc.WaitForExit(30_000) ? proc.ExitCode : -1;
     }
 
     private void Delay(int ms) {

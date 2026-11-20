@@ -16,7 +16,7 @@ public sealed class PackageManagerCommandTests {
     public void TearDown() {
         PackageManagerOperations.OsEnvironmentOverride = null;
         PackageManagerOperations.ProcessRunnerOverride = null;
-        PackageManagerOperations.ProcessStartOverride = null;
+        PackageManagerOperations.StartFailureOverride = null;
         PackageManagerOperations.ExecutableExistsOverride = null;
     }
 
@@ -344,8 +344,8 @@ public sealed class PackageManagerCommandTests {
         // Executable disappearing between detection and launch must use the failure path.
         PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
         PackageManagerOperations.ExecutableExistsOverride = _ => true;
-        PackageManagerOperations.ProcessStartOverride = _ =>
-            throw new System.ComponentModel.Win32Exception("cannot find the file");
+        PackageManagerOperations.StartFailureOverride = () =>
+            new System.ComponentModel.Win32Exception("cannot find the file");
 
         var invocation = InvokeCommand(
             "Install-ManagedPackage",
@@ -365,8 +365,8 @@ public sealed class PackageManagerCommandTests {
     public void InstallManagedPackage_Terminates_WhenProcessCannotStart() {
         PackageManagerOperations.OsEnvironmentOverride = () => "Windows_NT";
         PackageManagerOperations.ExecutableExistsOverride = _ => true;
-        PackageManagerOperations.ProcessStartOverride = _ =>
-            throw new System.ComponentModel.Win32Exception("cannot find the file");
+        PackageManagerOperations.StartFailureOverride = () =>
+            new System.ComponentModel.Win32Exception("cannot find the file");
 
         var invocation = InvokeCommand("Install-ManagedPackage", ("PackageName", "git"));
         Assert.Multiple(() => {

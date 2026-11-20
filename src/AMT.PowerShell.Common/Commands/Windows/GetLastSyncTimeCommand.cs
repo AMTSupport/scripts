@@ -1,10 +1,10 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Management.Automation;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
+using CliWrap;
+using CliWrap.Buffered;
 
 namespace AMT.PowerShell.Common.Commands.Windows;
 
@@ -77,26 +77,15 @@ public sealed class GetLastSyncTimeCommand : PSCmdlet {
         }
 
         try {
-            using var process = Process.Start(new ProcessStartInfo {
-                FileName = W32tmExecutable,
-                Arguments = arguments,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
+            var result = Cli.Wrap(W32tmExecutable)
+                .WithArguments(arguments)
+                .WithValidation(CommandResultValidation.None)
+                .ExecuteBufferedAsync()
+                .GetAwaiter()
+                .GetResult();
 
-            if (process is null) {
-                return false;
-            }
-
-            var standardOutputTask = process.StandardOutput.ReadToEndAsync();
-            var standardErrorTask = process.StandardError.ReadToEndAsync();
-            process.WaitForExit();
-            Task.WaitAll(standardOutputTask, standardErrorTask);
-
-            output = string.Concat(standardOutputTask.Result, Environment.NewLine, standardErrorTask.Result);
-            return process.ExitCode == 0;
+            output = string.Concat(result.StandardOutput, Environment.NewLine, result.StandardError);
+            return result.ExitCode == 0;
         } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) {
             return false;
         }

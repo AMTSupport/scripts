@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Management.Automation;
 using System.Text.RegularExpressions;
+using System.Threading;
+using CliWrap;
+using CliWrap.Buffered;
 using Microsoft.Win32;
 
 namespace AMT.PowerShell.Common.Commands.Registry;
@@ -151,29 +154,7 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
             return HiveLoaderOverride(sid, hivePath);
         }
 
-        try {
-            using var proc = Process.Start(new ProcessStartInfo {
-                FileName = RegExePath,
-                Arguments = $"load \"HKU\\{sid}\" \"{hivePath}\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-
-            if (proc is null) {
-                return false;
-            }
-
-            if (!proc.WaitForExit(HiveLoadTimeoutMs)) {
-                try { proc.Kill(); } catch { }
-                return false;
-            }
-
-            return proc.ExitCode == 0;
-        } catch {
-            return false;
-        }
+        return TryRunReg(new[] { "load", $@"HKU\{sid}", hivePath }, HiveLoadTimeoutMs);
     }
 
     // Returns true when reg.exe unloaded successfully within the timeout.
@@ -182,27 +163,21 @@ public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
             return HiveUnloaderOverride(sid);
         }
 
+        return TryRunReg(new[] { "unload", $@"HKU\{sid}" }, HiveUnloadTimeoutMs);
+    }
+
+    private static bool TryRunReg(string[] args, int timeoutMilliseconds) {
         try {
-            using var proc = Process.Start(new ProcessStartInfo {
-                FileName = RegExePath,
-                Arguments = $"unload \"HKU\\{sid}\"",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
+            using var timeout = new CancellationTokenSource(timeoutMilliseconds);
+            var result = Cli.Wrap(RegExePath)
+                .WithArguments(args)
+                .WithValidation(CommandResultValidation.None)
+                .ExecuteBufferedAsync(timeout.Token)
+                .GetAwaiter()
+                .GetResult();
 
-            if (proc is null) {
-                return false;
-            }
-
-            if (!proc.WaitForExit(HiveUnloadTimeoutMs)) {
-                try { proc.Kill(); } catch { }
-                return false;
-            }
-
-            return proc.ExitCode == 0;
-        } catch {
+            return result.ExitCode == 0;
+        } catch (Exception ex) when (ex is OperationCanceledException or Win32Exception or InvalidOperationException or NotSupportedException) {
             return false;
         }
     }

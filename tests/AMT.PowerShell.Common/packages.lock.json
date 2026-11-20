@@ -135,6 +135,11 @@
           "System.Windows.Extensions": "10.0.14"
         }
       },
+      "CliWrap": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "3IpuZUbTsWhgD3jhd5mKK7VVyVu/LhfsHXUlYrAOV8mZkJCTasum8Klgv7wyMIl5tttwUralTuTQzCNDLicMRw=="
+      },
       "Humanizer.Core": {
         "type": "Transitive",
         "resolved": "2.14.1",
@@ -763,6 +768,7 @@
       "amt.powershell.common": {
         "type": "Project",
         "dependencies": {
+          "CliWrap": "[3.9.0, )",
           "Polly": "[8.5.2, )",
           "System.DirectoryServices.AccountManagement": "[8.0.0, )"
         }

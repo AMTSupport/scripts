@@ -5,10 +5,10 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
+using CliWrap;
+using CliWrap.Buffered;
 
 namespace AMT.PowerShell.Common.Commands.PackageManager;
 
@@ -21,7 +21,7 @@ internal static class PackageManagerOperations {
     // Injectable seams for testing
     internal static Func<string?>? OsEnvironmentOverride { get; set; }
     internal static Func<string, string[], (int ExitCode, string Output)>? ProcessRunnerOverride { get; set; }
-    internal static Func<ProcessStartInfo, Process>? ProcessStartOverride { get; set; }
+    internal static Func<Exception?>? StartFailureOverride { get; set; }
     internal static Func<string, bool>? ExecutableExistsOverride { get; set; }
 
     // Detect which package manager is available based on OS and executable presence.
@@ -147,44 +147,24 @@ internal static class PackageManagerOperations {
             return (overrideExitCode, overrideOutput, null);
         }
 
-        var psi = new ProcessStartInfo {
-            FileName = executable,
-            Arguments = string.Join(" ", args.Select(a => QuoteArg(a))),
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        // Test seam for the executable-vanished-after-detection path.
+        if (StartFailureOverride?.Invoke() is { } startFailure) {
+            return (ProcessStartFailedExitCode, startFailure.Message, startFailure);
+        }
 
-        Process? process;
         try {
-            process = ProcessStartOverride is not null ? ProcessStartOverride(psi) : Process.Start(psi);
-        } catch (Win32Exception ex) {
+            var result = Cli.Wrap(executable)
+                .WithArguments(args)
+                .WithValidation(CommandResultValidation.None)
+                .ExecuteBufferedAsync()
+                .GetAwaiter()
+                .GetResult();
+
+            var output = string.Concat(result.StandardOutput, Environment.NewLine, result.StandardError);
+            return (result.ExitCode, output, null);
+        } catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) {
             // Executable vanished after detection, or is not accessible.
             return (ProcessStartFailedExitCode, ex.Message, ex);
-        } catch (InvalidOperationException ex) {
-            return (ProcessStartFailedExitCode, ex.Message, ex);
-        }
-
-        if (process is null) {
-            return (
-                ProcessStartFailedExitCode,
-                $"Failed to start '{executable}'.",
-                new InvalidOperationException($"Failed to start '{executable}'."));
-        }
-
-        using (process) {
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            process.WaitForExit();
-            Task.WaitAll(stdoutTask, stderrTask);
-
-            var output = string.Concat(stdoutTask.Result, Environment.NewLine, stderrTask.Result);
-            return (process.ExitCode, output, null);
         }
     }
-
-    // Quote an argument that contains spaces.
-    private static string QuoteArg(string arg) =>
-        arg.IndexOf(' ') >= 0 ? $"\"{ arg }\"" : arg;
 }
