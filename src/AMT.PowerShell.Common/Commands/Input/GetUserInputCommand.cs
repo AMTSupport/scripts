@@ -63,7 +63,9 @@ public sealed class GetUserInputCommand : PSCmdlet {
                 this,
                 this.Title,
                 this.Question,
-                this.AsSecureString.IsPresent);
+                this.AsSecureString.IsPresent,
+                dontSaveInputs: this.DontSaveInputs.IsPresent || this.AsSecureString.IsPresent,
+                uniqueHistory: this.SaveInputAsUniqueHistory.IsPresent);
 
             if (rawInput is null) {
                 throw new PipelineStoppedException();

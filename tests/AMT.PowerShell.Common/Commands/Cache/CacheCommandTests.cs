@@ -344,6 +344,30 @@ public sealed class CacheCommandTests {
         Assert.That(r.Output, Is.Empty);
     }
 
+    [Test]
+    public void GetCachedContent_NormalisesNestedJsonShape() {
+        var name = $"content-shape-{Guid.NewGuid():N}";
+
+        var r = Invoke("Get-CachedContent", ps => {
+            ps.AddParameter("Name", name);
+            ps.AddParameter("CreateBlock", ScriptBlock.Create(
+                "return '{\"Outer\":{\"Inner\":\"value\"},\"List\":[1,2],\"Count\":3,\"Enabled\":true}'"));
+        });
+
+        Assert.That(r.Output, Has.Count.EqualTo(1));
+        var root = r.Output[0].BaseObject as Hashtable;
+        Assert.That(root, Is.Not.Null);
+
+        Assert.Multiple(() => {
+            Assert.That(root!["Outer"], Is.InstanceOf<Hashtable>());
+            Assert.That(((Hashtable)root["Outer"]!)["Inner"], Is.EqualTo("value"));
+            Assert.That(root["List"], Is.InstanceOf<object[]>());
+            Assert.That((object[])root["List"]!, Is.EqualTo(new object[] { 1, 2 }));
+            Assert.That(root["Count"], Is.EqualTo(3));
+            Assert.That(root["Enabled"], Is.EqualTo(true));
+        });
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────
 
     private static InvocationResult Invoke(string cmdlet, Action<System.Management.Automation.PowerShell> configure) {

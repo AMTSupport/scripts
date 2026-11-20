@@ -58,7 +58,7 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
         var formattedChoices = new string[this.Choices.Length];
 
         for (var i = 0; i < this.Choices.Length; i++) {
-            formattedChoices[i] = $"[{i + 1}] {FormatChoiceValue(this.Choices[i], this.FormatChoice)}";
+            formattedChoices[i] = FormatChoiceValue(this.Choices[i], this.FormatChoice);
         }
 
         var hasDefault = this.DefaultChoice.HasValue
@@ -72,7 +72,8 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
                 this.Title,
                 this.Question,
                 formattedChoices,
-                hasDefault ? this.DefaultChoice : null);
+                hasDefault ? this.DefaultChoice : null,
+                numberChoices: true);
 
             if (selection.IsCanceled) {
                 if (this.AllowNone.IsPresent) {
@@ -97,7 +98,7 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
                 }
             }
 
-            var selectedIndex = ParseChoiceIndex(formattedChoices.Length, selectedValue);
+            var selectedIndex = ParseChoiceIndex(formattedChoices, selectedValue);
             if (selectedIndex >= 0) {
                 this.WriteObject(this.Choices[selectedIndex]);
                 return;
@@ -108,14 +109,19 @@ public sealed class GetUserSelectionCommand : PSCmdlet {
         }
     }
 
-    private static int ParseChoiceIndex(int choiceCount, string selection) {
-        if (!int.TryParse(selection, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) {
-            return -1;
+    // Accepts a one-based index or the formatted choice text (legacy behaviour).
+    private static int ParseChoiceIndex(IReadOnlyList<string> formattedChoices, string selection) {
+        if (int.TryParse(selection, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) {
+            return number >= 1 && number <= formattedChoices.Count ? number - 1 : -1;
         }
 
-        return number >= 1 && number <= choiceCount
-            ? number - 1
-            : -1;
+        for (var index = 0; index < formattedChoices.Count; index++) {
+            if (string.Equals(formattedChoices[index], selection, StringComparison.OrdinalIgnoreCase)) {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static string FormatChoiceValue(object? choice, ScriptBlock formatChoice) {

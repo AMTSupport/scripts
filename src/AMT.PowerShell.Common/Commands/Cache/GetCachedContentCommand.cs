@@ -121,14 +121,17 @@ public sealed class GetCachedContentCommand : PSCmdlet {
             return;
         }
 
-        // Default: parse JSON via PowerShell, then normalise to a hashtable tree.
-        // -AsHashtable is unavailable on Windows PowerShell 5.1, so it is not used here.
+        // Default: parse JSON via PowerShell. -AsHashtable exists on PS 6+ and
+        // produces the hashtable tree directly; 5.1 needs the PSObject walk.
+        var useHashtable = this.SupportsAsHashtable();
         var jsonResults = this.InvokeCommand.InvokeScript(
-            "ConvertFrom-Json -InputObject $args[0]",
+            useHashtable
+                ? "ConvertFrom-Json -InputObject $args[0] -AsHashtable"
+                : "ConvertFrom-Json -InputObject $args[0]",
             raw);
 
         foreach (var jsonResult in jsonResults) {
-            var parsed = ToHashtableTree(jsonResult);
+            var parsed = useHashtable ? jsonResult.BaseObject : ToHashtableTree(jsonResult);
 
             // ConvertFrom-Json may hand back a JSON array as a single object.
             if (parsed is object?[] records) {
@@ -137,6 +140,13 @@ public sealed class GetCachedContentCommand : PSCmdlet {
                 WriteObject(parsed, enumerateCollection: false);
             }
         }
+    }
+
+    private bool SupportsAsHashtable() {
+        // PSVersionTable is present in every runspace; avoids reflecting PSVersionInfo,
+        // which the 5.1 reference assembly does not expose.
+        var versionTable = this.SessionState.PSVariable.GetValue("PSVersionTable") as Hashtable;
+        return versionTable?["PSVersion"] is Version version && version.Major >= 6;
     }
 
     private static object? ToHashtableTree(PSObject value) {

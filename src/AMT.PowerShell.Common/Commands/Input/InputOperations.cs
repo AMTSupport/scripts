@@ -50,7 +50,16 @@ internal static class InputOperations {
         sessionStateProxy.SetVariable("Validations", BuildValidationsTable());
     }
 
-    internal static string? ReadInput(PSCmdlet cmdlet, string title, string question, bool asSecureString) {
+    internal static string? ReadInput(PSCmdlet cmdlet, string title, string question, bool asSecureString) =>
+        ReadInput(cmdlet, title, question, asSecureString, dontSaveInputs: asSecureString, uniqueHistory: false);
+
+    internal static string? ReadInput(
+        PSCmdlet cmdlet,
+        string title,
+        string question,
+        bool asSecureString,
+        bool dontSaveInputs,
+        bool uniqueHistory) {
         if (ReadInputOverride is not null) {
             return ReadInputOverride(cmdlet, title, question, asSecureString);
         }
@@ -62,6 +71,26 @@ internal static class InputOperations {
 
             if (!string.IsNullOrWhiteSpace(question)) {
                 cmdlet.Host.UI.WriteLine(question);
+            }
+
+            if (ConsoleLineEditor.IsAvailable) {
+                // Secret prompts never touch history; DontSaveInputs keeps recall
+                // but skips persistence, matching the legacy AddToHistoryHandler.
+                var history = asSecureString
+                    ? PromptHistory.None
+                    : uniqueHistory
+                        ? PromptHistory.Unique(title, question, save: !dontSaveInputs)
+                        : PromptHistory.Shared(save: !dontSaveInputs);
+
+                var edited = ConsoleLineEditor.ReadLine(new LineEditorOptions {
+                    Prompt = ">> ",
+                    Secret = asSecureString,
+                    Highlight = !asSecureString,
+                    History = history,
+                    Cmdlet = cmdlet,
+                });
+
+                return edited.Cancelled ? null : edited.Text;
             }
 
             if (asSecureString) {
@@ -84,13 +113,16 @@ internal static class InputOperations {
         string title,
         string question,
         IReadOnlyList<string> choices,
-        int? defaultChoice) {
+        int? defaultChoice,
+        bool numberChoices = false) {
         if (ReadSelectionOverride is not null) {
             return ReadSelectionOverride(cmdlet, title, question, choices, defaultChoice);
         }
 
         try {
-            return ReadSelectionCore(cmdlet, title, question, choices, defaultChoice);
+            return ConsoleLineEditor.IsAvailable
+                ? ReadSelectionConsole(cmdlet, title, question, choices, defaultChoice, numberChoices)
+                : ReadSelectionCore(cmdlet, title, question, choices, defaultChoice, numberChoices);
         } catch (PipelineStoppedException) {
             return InputSelectionResult.Canceled;
         } catch (NotImplementedException) {
@@ -98,12 +130,13 @@ internal static class InputOperations {
         }
     }
 
-    private static InputSelectionResult ReadSelectionCore(
+    private static InputSelectionResult ReadSelectionConsole(
         PSCmdlet cmdlet,
         string title,
         string question,
         IReadOnlyList<string> choices,
-        int? defaultChoice) {
+        int? defaultChoice,
+        bool numberChoices) {
         if (!string.IsNullOrWhiteSpace(title)) {
             cmdlet.Host.UI.WriteLine(title);
         }
@@ -112,7 +145,49 @@ internal static class InputOperations {
             cmdlet.Host.UI.WriteLine(question);
         }
 
-        cmdlet.Host.UI.WriteLine($"Enter one of the following: {string.Join(", ", choices)}");
+        cmdlet.Host.UI.WriteLine($"Enter one of the following: {FormatChoices(choices, numberChoices)}");
+
+        var defaultText = defaultChoice.HasValue
+            && defaultChoice.Value >= 0
+            && defaultChoice.Value < choices.Count
+                ? choices[defaultChoice.Value]
+                : null;
+
+        var edited = ConsoleLineEditor.ReadLine(new LineEditorOptions {
+            Prompt = ">> ",
+            DefaultText = defaultText,
+            Choices = choices,
+            History = PromptHistory.None,
+            Highlight = false,
+            Cmdlet = cmdlet,
+        });
+
+        return edited.Cancelled
+            ? InputSelectionResult.Canceled
+            : new InputSelectionResult(isCanceled: false, value: edited.Text);
+    }
+
+    private static string FormatChoices(IReadOnlyList<string> choices, bool numbered) =>
+        numbered
+            ? string.Join(", ", choices.Select((choice, index) => $"[{index + 1}] {choice}"))
+            : string.Join(", ", choices);
+
+    private static InputSelectionResult ReadSelectionCore(
+        PSCmdlet cmdlet,
+        string title,
+        string question,
+        IReadOnlyList<string> choices,
+        int? defaultChoice,
+        bool numberChoices) {
+        if (!string.IsNullOrWhiteSpace(title)) {
+            cmdlet.Host.UI.WriteLine(title);
+        }
+
+        if (!string.IsNullOrWhiteSpace(question)) {
+            cmdlet.Host.UI.WriteLine(question);
+        }
+
+        cmdlet.Host.UI.WriteLine($"Enter one of the following: {FormatChoices(choices, numberChoices)}");
 
         if (defaultChoice.HasValue && defaultChoice.Value >= 0 && defaultChoice.Value < choices.Count) {
             cmdlet.Host.UI.Write($">> {choices[defaultChoice.Value]} ");
@@ -210,7 +285,7 @@ internal static class InputOperations {
         IReadOnlyList<string> choices) =>
         ReadSelectionOverride is not null
             ? ReadSelectionOverride(cmdlet, title, string.Empty, choices, null)
-            : ReadSelectionCore(cmdlet, title, string.Empty, choices, null);
+            : ReadSelectionCore(cmdlet, title, string.Empty, choices, null, numberChoices: false);
 
     private static bool TryOutGridViewSelection(
         string title,
