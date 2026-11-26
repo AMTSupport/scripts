@@ -3268,7 +3268,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString and not persisted to history.</maml:para>
+      <maml:para>Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString, is masked, and is not saved to history. In an interactive console the prompt supports Up/Down history, Tab completion, and syntax highlighting; other hosts fall back to the host UI without those features.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>
@@ -3311,7 +3311,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>AsSecureString</maml:name>
         <maml:description>
-          <maml:para>Return the input as a SecureString and suppress history saving.</maml:para>
+          <maml:para>Return the input as a SecureString; input is masked and history is disabled.</maml:para>
         </maml:description>
         <dev:type><maml:name>SwitchParameter</maml:name><maml:uri /></dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -3319,7 +3319,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>DontSaveInputs</maml:name>
         <maml:description>
-          <maml:para>Prevent the entered value from being saved to the session input history.</maml:para>
+          <maml:para>Recall existing prompt history but do not save the entered value.</maml:para>
         </maml:description>
         <dev:type><maml:name>SwitchParameter</maml:name><maml:uri /></dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -3336,7 +3336,7 @@
       <command:parameter required="false" pipelineInput="false" position="named" aliases="">
         <maml:name>SaveInputAsUniqueHistory</maml:name>
         <maml:description>
-          <maml:para>Save input to a prompt-specific history file keyed by a hash of Title and Question.</maml:para>
+          <maml:para>Use a separate history file keyed by Title and Question; Up/Down only cycle this prompt's entries.</maml:para>
         </maml:description>
         <dev:type><maml:name>SwitchParameter</maml:name><maml:uri /></dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -3396,7 +3396,7 @@
       </maml:description>
     </command:details>
     <maml:description>
-      <maml:para>Formats each choice using FormatChoice before display. If the user submits an empty response on the first attempt, DefaultChoice is returned. When AllowNone is set and the user cancels, $null is written; otherwise cancellation throws PipelineStoppedException.</maml:para>
+      <maml:para>Formats each choice using FormatChoice and numbers them for display. The user selects a choice by typing its formatted text or its one-based index; in an interactive console Tab and Shift+Tab cycle the formatted choices. If the user submits an empty response on the first attempt, DefaultChoice is returned. When AllowNone is set and the user cancels, $null is written; otherwise cancellation throws PipelineStoppedException.</maml:para>
     </maml:description>
     <command:syntax>
       <command:syntaxItem>

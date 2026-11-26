@@ -13,7 +13,10 @@ namespace AMT.PowerShell.Common.Commands.Input;
 /// <remarks>
 /// Re-prompts until the entered value passes optional <see cref="Validate"/> validation and is
 /// non-empty (unless <see cref="AllowEmpty"/> is set). When <see cref="AsSecureString"/> is set
-/// the value is returned as a <see cref="System.Security.SecureString"/> and not persisted to history.
+/// the value is returned as a <see cref="System.Security.SecureString"/> and is neither echoed nor
+/// saved to history.
+/// In an interactive console the prompt supports Up/Down history, Tab completion, and syntax
+/// highlighting; other hosts fall back to the host UI without those features.
 /// </remarks>
 /// <example>
 /// <code>$name = Get-UserInput -Title 'Setup' -Question 'Enter your name:' -Validate { $_ -match '\w+' }</code>
@@ -38,15 +41,15 @@ public sealed class GetUserInputCommand : PSCmdlet {
     [ValidateNotNullOrEmpty]
     public ScriptBlock? Validate { get; set; }
 
-    /// <summary>Return the input as a <see cref="System.Security.SecureString"/> and suppress history saving.</summary>
+    /// <summary>Return the input as a <see cref="System.Security.SecureString"/>; input is masked and history is disabled.</summary>
     [Parameter]
     public SwitchParameter AsSecureString { get; set; }
 
-    /// <summary>Prevent the entered value from being saved to the session input history.</summary>
+    /// <summary>Recall existing prompt history but do not save the entered value.</summary>
     [Parameter]
     public SwitchParameter DontSaveInputs { get; set; }
 
-    /// <summary>Save input to a prompt-specific history file keyed by a hash of <see cref="Title"/> and <see cref="Question"/>.</summary>
+    /// <summary>Use a separate history file keyed by <see cref="Title"/> and <see cref="Question"/>; Up/Down only cycle this prompt's entries.</summary>
     [Parameter]
     public SwitchParameter SaveInputAsUniqueHistory { get; set; }
 

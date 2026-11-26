@@ -11,8 +11,9 @@ namespace AMT.PowerShell.Common.Commands.Input;
 
 /// <summary>Presents a list of choices to the user and returns the selected item.</summary>
 /// <remarks>
-/// Formats each choice using <see cref="FormatChoice"/> and presents it with a one-based index;
-/// the user selects a choice by entering its index.
+/// Formats each choice using <see cref="FormatChoice"/> and numbers them for display.
+/// The user selects a choice by typing its formatted text or its one-based index;
+/// in an interactive console Tab and Shift+Tab cycle the formatted choices.
 /// If the user submits an empty response on the first attempt, <see cref="DefaultChoice"/> is returned.
 /// When <see cref="AllowNone"/> is set and the user cancels, <c>$null</c> is written;
 /// otherwise cancellation throws <see cref="PipelineStoppedException"/>.

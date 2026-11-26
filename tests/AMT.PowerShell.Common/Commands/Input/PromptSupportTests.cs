@@ -124,6 +124,59 @@ public sealed class PromptSupportTests {
         });
     }
 
+    [Test]
+    public void PromptLayout_ComputesSingleLineCursor() {
+        var layout = PromptLayout.Compute(promptLength: 3, textLength: 4, cursorOffset: 4, width: 20);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.RowCount, Is.EqualTo(1));
+            Assert.That(layout.CursorRow, Is.EqualTo(0));
+            Assert.That(layout.CursorColumn, Is.EqualTo(7));
+            Assert.That(layout.EndRow, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void PromptLayout_WrapsToNextRows() {
+        var layout = PromptLayout.Compute(promptLength: 2, textLength: 20, cursorOffset: 20, width: 10);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.EndRow, Is.EqualTo(2));
+            Assert.That(layout.RowCount, Is.EqualTo(3));
+            Assert.That(layout.CursorRow, Is.EqualTo(2));
+            Assert.That(layout.CursorColumn, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void PromptLayout_GhostCursorSitsAfterPrompt() {
+        var layout = PromptLayout.Compute(promptLength: 3, textLength: 8, cursorOffset: 0, width: 20);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.CursorRow, Is.EqualTo(0));
+            Assert.That(layout.CursorColumn, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void PromptLayout_ClampsCursorToTextLength() {
+        var layout = PromptLayout.Compute(promptLength: 0, textLength: 5, cursorOffset: 99, width: 20);
+
+        Assert.That(layout.CursorColumn, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void PromptLayout_ExactBoundaryAllocatesWrapRow() {
+        var layout = PromptLayout.Compute(promptLength: 0, textLength: 10, cursorOffset: 10, width: 10);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.EndRow, Is.EqualTo(1));
+            Assert.That(layout.RowCount, Is.EqualTo(2));
+            Assert.That(layout.CursorRow, Is.EqualTo(1));
+            Assert.That(layout.CursorColumn, Is.EqualTo(0));
+        });
+    }
+
     private static ConsoleColor? FindColor(System.Collections.Generic.IReadOnlyList<StyledSpan> spans, string text, string target) {
         foreach (var span in spans) {
             if (string.Equals(text.Substring(span.Start, span.Length), target, StringComparison.Ordinal)) {

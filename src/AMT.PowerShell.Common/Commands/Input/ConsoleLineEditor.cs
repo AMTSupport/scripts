@@ -64,6 +64,7 @@ internal static class ConsoleLineEditor {
         var historyIndex = options.History.Entries.Count;
         var draft = string.Empty;
         CompletionSession? completion = null;
+        var renderState = new RenderState();
 
         var previousControlC = false;
         var changedControlC = false;
@@ -77,7 +78,7 @@ internal static class ConsoleLineEditor {
                 // Host may not expose console control settings.
             }
 
-            Render(options, buffer, cursor);
+            Render(options, buffer, cursor, renderState);
 
             while (true) {
                 var key = Console.ReadKey(intercept: true);
@@ -96,7 +97,7 @@ internal static class ConsoleLineEditor {
 
                 if (key.Key == ConsoleKey.Tab) {
                     Complete(buffer, ref cursor, options, ref completion, backwards: (key.Modifiers & ConsoleModifiers.Shift) != 0);
-                    Render(options, buffer, cursor);
+                    Render(options, buffer, cursor, renderState);
                     continue;
                 }
 
@@ -160,7 +161,7 @@ internal static class ConsoleLineEditor {
                         break;
                 }
 
-                Render(options, buffer, cursor);
+                Render(options, buffer, cursor, renderState);
             }
         } finally {
             if (changedControlC) {
@@ -269,43 +270,105 @@ internal static class ConsoleLineEditor {
         session.Applied = buffer.ToString();
     }
 
-    private static void Render(LineEditorOptions options, StringBuilder buffer, int cursor) {
+    private static void Render(LineEditorOptions options, StringBuilder buffer, int cursor, RenderState state) {
         try {
             var width = SafeWidth();
-            Console.Write('\r');
-            if (width > 1) {
-                Console.Write(new string(' ', width - 1));
-            }
-
-            Console.Write('\r');
-            Console.Write(options.Prompt);
-
             var text = buffer.ToString();
-            var ghostLength = 0;
+            var ghost = !options.Secret && text.Length == 0 && !string.IsNullOrEmpty(options.DefaultText);
 
-            if (options.Secret) {
-                Console.Write(new string('*', text.Length));
-            } else if (text.Length == 0 && !string.IsNullOrEmpty(options.DefaultText)) {
-                ghostLength = options.DefaultText!.Length;
-                Console.Write(PromptHighlighter.AnsiFor(ConsoleColor.DarkGray));
-                Console.Write(options.DefaultText);
-                Console.Write(Reset);
-            } else if (options.Highlight && text.Length > 0) {
-                WriteHighlighted(text);
-            } else {
-                Console.Write(text);
-            }
+            var displayLength = options.Secret
+                ? text.Length
+                : ghost
+                    ? options.DefaultText!.Length
+                    : text.Length;
 
-            var back = text.Length - cursor + ghostLength;
-            if (back > 0) {
-                try {
-                    Console.CursorLeft = Math.Max(0, Console.CursorLeft - back);
-                } catch {
-                    // Cursor positioning can fail on wrapped lines.
+            var layout = PromptLayout.Compute(
+                options.Prompt.Length,
+                displayLength,
+                ghost ? 0 : cursor,
+                width);
+
+            // Common case: one row in and out. Redraw in place with a carriage
+            // return so we never depend on absolute cursor addressing.
+            if (layout.RowCount == 1 && (!state.Initialised || state.Rows == 1)) {
+                Console.Write('\r');
+                if (width > 1) {
+                    Console.Write(new string(' ', width - 1));
                 }
+
+                Console.Write('\r');
+                WriteContent(options, text, ghost);
+
+                var back = displayLength - (ghost ? 0 : cursor);
+                if (back > 0) {
+                    try {
+                        Console.CursorLeft = Math.Max(0, Console.CursorLeft - back);
+                    } catch {
+                        // Cursor positioning can fail on wrapped lines.
+                    }
+                }
+
+                state.Rows = 1;
+                state.Initialised = false;
+                return;
             }
+
+            var top = state.Initialised ? state.Top : Console.CursorTop;
+
+            if (state.Initialised) {
+                ClearRows(top, state.Rows, width);
+            }
+
+            SetPosition(0, top);
+            WriteContent(options, text, ghost);
+
+            // Writing may scroll the buffer when the block reaches the bottom.
+            var bottom = Console.CursorTop;
+            if (top + layout.EndRow > bottom) {
+                top = Math.Max(0, bottom - layout.EndRow);
+            }
+
+            SetPosition(layout.CursorColumn, top + layout.CursorRow);
+
+            state.Top = top;
+            state.Rows = layout.RowCount;
+            state.Initialised = true;
         } catch {
             // Rendering is best-effort; input handling continues.
+        }
+    }
+
+    private static void WriteContent(LineEditorOptions options, string text, bool ghost) {
+        Console.Write(options.Prompt);
+
+        if (options.Secret) {
+            Console.Write(new string('*', text.Length));
+        } else if (ghost) {
+            Console.Write(PromptHighlighter.AnsiFor(ConsoleColor.DarkGray));
+            Console.Write(options.DefaultText);
+            Console.Write(Reset);
+        } else if (options.Highlight && text.Length > 0) {
+            WriteHighlighted(text);
+        } else {
+            Console.Write(text);
+        }
+    }
+
+    private static void ClearRows(int top, int rows, int width) {
+        var blank = new string(' ', width);
+        for (var index = 0; index < rows; index++) {
+            SetPosition(0, top + index);
+            Console.Write(blank);
+        }
+
+        SetPosition(0, top);
+    }
+
+    private static void SetPosition(int left, int top) {
+        try {
+            Console.SetCursorPosition(Math.Max(0, left), Math.Max(0, top));
+        } catch {
+            // Position can be outside the window after scrolling.
         }
     }
 
@@ -331,6 +394,14 @@ internal static class ConsoleLineEditor {
         } catch {
             return 120;
         }
+    }
+
+    private sealed class RenderState {
+        internal int Top { get; set; }
+
+        internal int Rows { get; set; } = 1;
+
+        internal bool Initialised { get; set; }
     }
 
     private sealed class CompletionSession {
