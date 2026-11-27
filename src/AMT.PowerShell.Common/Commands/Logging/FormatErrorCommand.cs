@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Management.Automation;
-using System.Reflection;
 using System.Text;
 
 namespace AMT.PowerShell.Common.Commands.Logging;
@@ -156,7 +155,7 @@ public sealed class FormatErrorCommand : PSCmdlet {
     }
 
     private static object? GetProperty(object? target, string name) =>
-        target?.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance)?.GetValue(target);
+        target is null ? null : PSObject.AsPSObject(target).Properties[name]?.Value;
 
     private static string? ReadProperty(object? target, string name) =>
         GetProperty(target, name)?.ToString();

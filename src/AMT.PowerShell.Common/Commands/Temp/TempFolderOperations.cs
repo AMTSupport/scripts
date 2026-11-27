@@ -1,4 +1,5 @@
 using System.IO;
+using AMT.PowerShell.Common.Commands.Utils;
 
 namespace AMT.PowerShell.Common.Commands.Temp;
 
@@ -19,14 +20,7 @@ internal static class TempFolderOperations {
 
     internal static string GetUnique() => GetNamed(Path.GetRandomFileName(), forceEmpty: true);
 
-    internal static void TryDelete(string path) {
-        try {
-            if (Directory.Exists(path)) {
-                Directory.Delete(path, recursive: true);
-            }
-        } catch {
-        }
-    }
+    internal static void TryDelete(string path) => FileSystemOperations.TryDeleteDirectory(path);
 
     private static string ResolveFolder(string name) {
         if (string.IsNullOrWhiteSpace(name)

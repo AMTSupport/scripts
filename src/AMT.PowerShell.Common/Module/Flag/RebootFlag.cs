@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security;
 
 public sealed class RebootFlag : Flag {
@@ -22,7 +23,7 @@ public sealed class RebootFlag : Flag {
 
     private static readonly Func<string> DefaultLinuxUptimeReader = () => File.ReadAllText(LinuxUptimePath);
 
-    private static readonly Func<long> DefaultTickCount64Provider = ResolveTickCount64ViaReflection;
+    private static readonly Func<long> DefaultTickCount64Provider = ResolveTickCount64;
 
     private static readonly Func<DateTimeOffset> DefaultUtcNowProvider = () => DateTimeOffset.UtcNow;
 
@@ -126,6 +127,21 @@ public sealed class RebootFlag : Flag {
     private static long TickCount64Provider() => (TickCount64ProviderOverride ?? DefaultTickCount64Provider).Invoke();
 
     private static DateTimeOffset UtcNow() => (UtcNowProviderOverride ?? DefaultUtcNowProvider).Invoke();
+
+    private static long ResolveTickCount64() {
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) {
+            try {
+                return (long)GetTickCount64();
+            } catch (EntryPointNotFoundException) {
+            } catch (DllNotFoundException) {
+            }
+        }
+
+        return ResolveTickCount64ViaReflection();
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern ulong GetTickCount64();
 
     private static long ResolveTickCount64ViaReflection() {
         var tickCount64Property = typeof(Environment).GetProperty("TickCount64", BindingFlags.Public | BindingFlags.Static);

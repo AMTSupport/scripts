@@ -68,6 +68,7 @@ public sealed class GetCachedContentCommand : PSCmdlet {
         string raw;
 
         lock (CacheOperations.GetEntryLock(cachePath)) {
+            using var fileLock = CacheOperations.AcquireFileLock(cachePath);
             if (File.Exists(cachePath)) {
                 var shouldDelete = false;
 

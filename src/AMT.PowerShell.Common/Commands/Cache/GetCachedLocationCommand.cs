@@ -59,6 +59,7 @@ public sealed class GetCachedLocationCommand : PSCmdlet {
         CacheOperations.EnsureCacheFolder(cachePath);
 
         lock (CacheOperations.GetEntryLock(cachePath)) {
+            using var fileLock = CacheOperations.AcquireFileLock(cachePath);
             if (File.Exists(cachePath)) {
                 var shouldDelete = false;
 

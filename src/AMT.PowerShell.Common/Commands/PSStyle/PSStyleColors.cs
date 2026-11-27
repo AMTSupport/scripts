@@ -30,12 +30,15 @@ internal static class PSStyleColors {
         $"{Escape}[97m"  // White
     };
 
-    internal static string MapForegroundColor(ConsoleColor color) {
-        var index = (int)color;
-        if (index < 0 || index >= ForegroundMap.Length) {
-            throw new ArgumentOutOfRangeException(nameof(color), color, $"Color ({color}) out of range.");
-        }
+    internal static string MapForegroundColor(ConsoleColor color) =>
+        TryMapForegroundColor(color) is { Length: > 0 } sequence
+            ? sequence
+            : throw new ArgumentOutOfRangeException(nameof(color), color, $"Color ({color}) out of range.");
 
-        return ForegroundMap[index];
+    internal static string TryMapForegroundColor(ConsoleColor color) {
+        var index = (int)color;
+        return index < 0 || index >= ForegroundMap.Length
+            ? string.Empty
+            : ForegroundMap[index];
     }
 }

@@ -65,34 +65,11 @@ internal static class TypeAccelerators {
         return type.GetProperty(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
     }
 
-    private static MethodInfo? FindMethod(Type? type, string name, params Type[] parameterTypes) {
-        if (type is null) {
-            return null;
-        }
-
-        foreach (var method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)) {
-            if (!string.Equals(method.Name, name, StringComparison.Ordinal)) {
-                continue;
-            }
-
-            var parameters = method.GetParameters();
-            if (parameters.Length != parameterTypes.Length) {
-                continue;
-            }
-
-            var matches = true;
-            for (var i = 0; i < parameters.Length; i++) {
-                if (parameters[i].ParameterType != parameterTypes[i]) {
-                    matches = false;
-                    break;
-                }
-            }
-
-            if (matches) {
-                return method;
-            }
-        }
-
-        return null;
-    }
+    private static MethodInfo? FindMethod(Type? type, string name, params Type[] parameterTypes) =>
+        type?.GetMethod(
+            name,
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+            binder: null,
+            types: parameterTypes,
+            modifiers: null);
 }

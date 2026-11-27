@@ -18,6 +18,7 @@ using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -100,8 +101,8 @@ internal static class InstallModuleFromGitHubOperations {
             cmdlet.WriteVerbose($"Installed module '{moduleName}' to '{targetDirectory}'.");
             return moduleName;
         } finally {
-            TryDelete(zipPath);
-            TryDeleteDirectory(extractDir);
+            FileSystemOperations.TryDeleteFile(zipPath);
+            FileSystemOperations.TryDeleteDirectory(extractDir);
         }
     }
 
@@ -210,24 +211,6 @@ internal static class InstallModuleFromGitHubOperations {
             }
 
             File.Copy(file, destination, overwrite: true);
-        }
-    }
-
-    private static void TryDelete(string path) {
-        try {
-            if (File.Exists(path)) {
-                File.Delete(path);
-            }
-        } catch {
-        }
-    }
-
-    private static void TryDeleteDirectory(string path) {
-        try {
-            if (Directory.Exists(path)) {
-                Directory.Delete(path, recursive: true);
-            }
-        } catch {
         }
     }
 }
@@ -1407,13 +1390,12 @@ public sealed class TestIsRunningAsSystemCommand : PSCmdlet {
             return;
         }
 
-        var userName = Environment.UserName;
-        var userDomain = Environment.UserDomainName;
-
-        var isSystem = string.Equals(userDomain, "NT AUTHORITY", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(userName, "SYSTEM", StringComparison.OrdinalIgnoreCase);
-
-        WriteObject(isSystem);
+        try {
+            using var identity = WindowsIdentity.GetCurrent();
+            WriteObject(identity.IsSystem);
+        } catch (Exception ex) when (ex is PlatformNotSupportedException or UnauthorizedAccessException or System.Security.SecurityException) {
+            WriteObject(false);
+        }
     }
 }
 

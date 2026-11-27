@@ -7,6 +7,7 @@ using System.Linq;
 using System.Management.Automation;
 using System.Reflection;
 using System.Text;
+using AMT.PowerShell.Common.Commands.Utils;
 using AMT.PowerShell.Common.Module;
 using Polly;
 using Polly.Retry;
@@ -114,7 +115,7 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
                 var archivePath = Path.Combine(moduleFolder, $"{moduleFolderName}.zip");
                 using var lockHandle = AcquireModuleLock(moduleFolder, archivePath, psMajorVersion);
                 if (lockHandle.ShouldSkip) {
-                    TryDeleteFile(archivePath);
+                    FileSystemOperations.TryDeleteFile(archivePath);
                     continue;
                 }
 
@@ -126,7 +127,7 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
                     ZipFile.ExtractToDirectory(archivePath, moduleFolder);
                     WriteReadyMarker(moduleFolder, psMajorVersion);
                 } finally {
-                    TryDeleteFile(archivePath);
+                    FileSystemOperations.TryDeleteFile(archivePath);
                 }
             }
         }
@@ -266,15 +267,6 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
             ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)
             : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)).GetBytes(content);
 
-    private static void TryDeleteFile(string path) {
-        try {
-            if (File.Exists(path)) {
-                File.Delete(path);
-            }
-        } catch {
-        }
-    }
-
     private sealed class ModuleLockResult(FileStream? stream, string? lockPath, bool shouldSkip) : IDisposable {
         private readonly FileStream? Stream = stream;
         private readonly string? LockPath = lockPath;
@@ -290,7 +282,7 @@ public sealed class InitializeCompiledRuntimeCommand : Cmdlet {
             this.Disposed = true;
             this.Stream?.Dispose();
             if (!string.IsNullOrWhiteSpace(this.LockPath)) {
-                TryDeleteFile(this.LockPath!);
+                FileSystemOperations.TryDeleteFile(this.LockPath!);
             }
         }
     }

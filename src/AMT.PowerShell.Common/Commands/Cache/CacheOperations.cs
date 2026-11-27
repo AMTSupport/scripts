@@ -5,6 +5,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Threading;
+using AMT.PowerShell.Common.Commands.Utils;
 
 namespace AMT.PowerShell.Common.Commands.Cache;
 
@@ -52,7 +54,27 @@ internal static class CacheOperations {
                 File.Move(tempPath, cachePath);
             }
         } finally {
-            if (File.Exists(tempPath)) File.Delete(tempPath);
+            if (File.Exists(tempPath)) {
+                FileSystemOperations.TryDeleteFile(tempPath);
+            }
+        }
+    }
+
+    // Cross-process serialisation for a single cache entry. The in-process monitor
+    // still handles threads; this handle excludes other processes.
+    internal static IDisposable AcquireFileLock(string cachePath) {
+        var folder = Path.GetDirectoryName(cachePath) ?? Path.GetTempPath();
+        Directory.CreateDirectory(folder);
+
+        var lockPath = cachePath + ".lock";
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true) {
+            try {
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            } catch (IOException) when (DateTime.UtcNow < deadline) {
+                Thread.Sleep(25);
+            }
         }
     }
 }

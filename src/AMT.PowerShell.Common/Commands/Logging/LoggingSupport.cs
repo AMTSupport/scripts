@@ -7,30 +7,12 @@ using System.Collections;
 using System.Globalization;
 using System.Management.Automation;
 using System.Threading;
+using AMT.PowerShell.Common.Commands.PSStyle;
 
 namespace AMT.PowerShell.Common.Commands.Logging;
 
 internal static class LoggingRuntime {
     internal const string Reset = "\u001b[0m";
-
-    private static readonly string[] ForegroundColorMap = {
-        "\u001b[30m", // Black
-        "\u001b[34m", // DarkBlue
-        "\u001b[32m", // DarkGreen
-        "\u001b[36m", // DarkCyan
-        "\u001b[31m", // DarkRed
-        "\u001b[35m", // DarkMagenta
-        "\u001b[33m", // DarkYellow
-        "\u001b[37m", // Gray
-        "\u001b[90m", // DarkGray
-        "\u001b[94m", // Blue
-        "\u001b[92m", // Green
-        "\u001b[96m", // Cyan
-        "\u001b[91m", // Red
-        "\u001b[95m", // Magenta
-        "\u001b[93m", // Yellow
-        "\u001b[97m", // White
-    };
 
     internal static Func<bool>? SupportsUnicodeOverride { get; set; }
 
@@ -71,12 +53,8 @@ internal static class LoggingRuntime {
         return string.Empty;
     }
 
-    internal static string MapForegroundColor(ConsoleColor colour) {
-        var index = (int)colour;
-        return index < 0 || index >= ForegroundColorMap.Length
-            ? string.Empty
-            : ForegroundColorMap[index];
-    }
+    internal static string MapForegroundColor(ConsoleColor colour) =>
+        PSStyleColors.TryMapForegroundColor(colour);
 
     private static bool TryReadConsoleKeyAvailable() {
         try {
