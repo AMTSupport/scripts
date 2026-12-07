@@ -38,7 +38,7 @@ Get-VarOrSave -VariableName 'MY_VAR' -LazyValue { 'computed' }
 Recomputes MY_VAR if the existing value fails validation.
 
 ```powershell
-Get-VarOrSave -VariableName 'MY_VAR' -LazyValue { Get-Thing } -Validate { $_ -ne $null }
+Get-VarOrSave -VariableName 'MY_VAR' -LazyValue { Get-Thing } -Validate { param($v) $v -ne $null }
 ```
 
 ## PARAMETERS

@@ -20,7 +20,7 @@ Get-UserSelection [-AllowNone] -Choices <Object[]> [-DefaultChoice <Int32>] [-Fo
 ```
 
 ## DESCRIPTION
-Formats each choice using FormatChoice before display. If the user submits an empty response on the first attempt, DefaultChoice is returned. When AllowNone is set and the user cancels, $null is written; otherwise cancellation throws PipelineStoppedException.
+Formats each choice using FormatChoice and numbers them for display. The user selects a choice by typing its formatted text or its one-based index; in an interactive console Tab and Shift+Tab cycle the formatted choices. If the user submits an empty response on the first attempt, DefaultChoice is returned. When AllowNone is set and the user cancels, $null is written; otherwise cancellation throws PipelineStoppedException.
 
 ## EXAMPLES
 

@@ -19,7 +19,7 @@ PowerShell modules and C# compiler tools. Modules under `src/`, tests under `tes
 - **No globals**: Avoid global state; use existing scope helpers
 
 ## Key Patterns
-- Defensive checks: network (`Test-NetworkConnection`), idempotency (`Get-Flag`/`Set-Flag`)
+- Defensive checks: network (`Test-NetworkConnection`), idempotency (`Get-Flag` returning a flag object)
 - Follow `src/AMT.PowerShell.Common/Commands/PackageManager/InstallManagedPackageCommand.cs` for argument validation and ShouldProcess
 - Add tests under `tests/` for behavior changes
 - When modifying compiler, update both `src/Compiler` and ensure `compiled/` outputs stay consistent

@@ -20,7 +20,7 @@ Get-UserInput [-AllowEmpty] [-AsSecureString] [-DontSaveInputs] -Question <Strin
 ```
 
 ## DESCRIPTION
-Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString and not persisted to history.
+Re-prompts until the entered value passes optional Validate validation and is non-empty (unless AllowEmpty is set). When AsSecureString is set the value is returned as a SecureString and is neither echoed nor saved to history. In an interactive console the prompt supports Up/Down history, Tab completion, and syntax highlighting; other hosts fall back to the host UI without those features.
 
 ## EXAMPLES
 
@@ -58,7 +58,7 @@ HelpMessage: ''
 
 ### -AsSecureString
 
-Return the input as a SecureString and suppress history saving.
+Return the input as a SecureString; input is masked and history is disabled.
 
 ```yaml
 Type: SwitchParameter
@@ -80,7 +80,7 @@ HelpMessage: ''
 
 ### -DontSaveInputs
 
-Prevent the entered value from being saved to the session input history.
+Recall existing prompt history but do not save the entered value.
 
 ```yaml
 Type: SwitchParameter
@@ -124,7 +124,7 @@ HelpMessage: ''
 
 ### -SaveInputAsUniqueHistory
 
-Save input to a prompt-specific history file keyed by a hash of Title and Question.
+Use a separate history file keyed by Title and Question; Up/Down only cycle this prompt's entries.
 
 ```yaml
 Type: SwitchParameter

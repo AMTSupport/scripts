@@ -88,7 +88,8 @@
   <!-- Build runtime module first, then copy assets as embedded resources -->
   <PropertyGroup>
     <RuntimeModuleProject>$(MSBuildThisFileDirectory)../AMT.PowerShell.Common/AMT.PowerShell.Common.csproj</RuntimeModuleProject>
-    <RuntimeModuleDll>$(MSBuildThisFileDirectory)../../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.dll</RuntimeModuleDll>
+    <RuntimeModuleDir>$(MSBuildThisFileDirectory)../../Output/PowerShellModules/AMT.PowerShell.Common/</RuntimeModuleDir>
+    <RuntimeModuleDll>$(RuntimeModuleDir)AMT.PowerShell.Common.dll</RuntimeModuleDll>
     <RuntimeModulePsd1>$(MSBuildThisFileDirectory)../AMT.PowerShell.Common/Module/AMT.PowerShell.Common.psd1</RuntimeModulePsd1>
     <RuntimeModuleDest>$(MSBuildThisFileDirectory)obj/RuntimeModule/</RuntimeModuleDest>
   </PropertyGroup>
@@ -114,19 +115,28 @@
   </Target>
 
   <Target Name="PrepareRuntimeModule" BeforeTargets="AssignTargetPaths">
-    <MakeDir Directories="$(RuntimeModuleDest)" />
     <Error
       Condition="!Exists('$(RuntimeModuleDll)')"
       Text="Runtime module binary missing at '$(RuntimeModuleDll)'. Build src/AMT.PowerShell.Common/AMT.PowerShell.Common.csproj before publishing Compiler." />
     <Error
       Condition="!Exists('$(RuntimeModulePsd1)')"
       Text="Runtime module manifest missing at '$(RuntimeModulePsd1)'." />
-    <Copy SourceFiles="$(RuntimeModuleDll)" DestinationFolder="$(RuntimeModuleDest)" SkipUnchangedFiles="true" />
+
+    <!-- Rebuild from scratch so removed dependencies do not linger in the zip. -->
+    <RemoveDir Directories="$(RuntimeModuleDest)" />
+    <MakeDir Directories="$(RuntimeModuleDest)" />
+
+    <ItemGroup>
+      <_RuntimeModuleAssembly Include="$(RuntimeModuleDir)*.dll" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_RuntimeModuleAssembly)" DestinationFolder="$(RuntimeModuleDest)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(RuntimeModulePsd1)" DestinationFolder="$(RuntimeModuleDest)" SkipUnchangedFiles="true" />
+
     <ItemGroup>
       <EmbeddedResource
-        Include="$(RuntimeModuleDest)AMT.PowerShell.Common.dll"
-        LogicalName="Compiler.Resources.RuntimeModule.AMT.PowerShell.Common.dll" />
+        Include="@(_RuntimeModuleAssembly)"
+        LogicalName="Compiler.Resources.RuntimeModule.%(_RuntimeModuleAssembly.Filename)%(_RuntimeModuleAssembly.Extension)" />
       <EmbeddedResource
         Include="$(RuntimeModuleDest)AMT.PowerShell.Common.psd1"
         LogicalName="Compiler.Resources.RuntimeModule.AMT.PowerShell.Common.psd1" />

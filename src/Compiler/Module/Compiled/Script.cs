@@ -290,29 +290,46 @@ public partial class CompiledScript : CompiledLocalModule {
             var assemblyName = assembly.GetName().Name;
             var resourcePrefix = $"{assemblyName}.Resources.RuntimeModule.";
 
-            var dllResourceName = $"{resourcePrefix}{RuntimeModuleName}.dll";
-            var psd1ResourceName = $"{resourcePrefix}{RuntimeModuleName}.psd1";
+            var resourceNames = assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith(resourcePrefix, StringComparison.Ordinal))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
 
-            using var dllStream = assembly.GetManifestResourceStream(dllResourceName);
-            if (dllStream is null) {
-                return Error.New($"Embedded runtime module DLL resource '{dllResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            if (resourceNames.Length == 0) {
+                return Error.New($"No embedded runtime module resources found in compiler assembly with prefix '{resourcePrefix}'. Ensure the pre-build target copies the runtime module files.");
             }
 
-            using var psd1Stream = assembly.GetManifestResourceStream(psd1ResourceName);
-            if (psd1Stream is null) {
-                return Error.New($"Embedded runtime module PSD1 resource '{psd1ResourceName}' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            var entries = new List<(string Name, byte[] Content)>(resourceNames.Length);
+            byte[]? dllBytes = null;
+            byte[]? psd1Bytes = null;
+
+            foreach (var resourceName in resourceNames) {
+                using var stream = assembly.GetManifestResourceStream(resourceName);
+                if (stream is null) {
+                    return Error.New($"Embedded runtime module resource '{resourceName}' could not be opened.");
+                }
+
+                using var memoryStream = new MemoryStream();
+                stream.CopyTo(memoryStream);
+
+                var content = memoryStream.ToArray();
+                var fileName = resourceName[resourcePrefix.Length..];
+                entries.Add((fileName, content));
+
+                if (fileName == $"{RuntimeModuleName}.dll") dllBytes = content;
+                if (fileName == $"{RuntimeModuleName}.psd1") psd1Bytes = content;
             }
 
-            using var dllMemoryStream = new MemoryStream();
-            dllStream.CopyTo(dllMemoryStream);
-            var dllBytes = dllMemoryStream.ToArray();
+            if (dllBytes is null) {
+                return Error.New($"Embedded runtime module DLL resource '{resourcePrefix}{RuntimeModuleName}.dll' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            }
 
-            using var psd1MemoryStream = new MemoryStream();
-            psd1Stream.CopyTo(psd1MemoryStream);
-            var psd1Bytes = psd1MemoryStream.ToArray();
+            if (psd1Bytes is null) {
+                return Error.New($"Embedded runtime module PSD1 resource '{resourcePrefix}{RuntimeModuleName}.psd1' not found in compiler assembly. Ensure the pre-build target copies the runtime module files.");
+            }
 
-            // Build zip archive in-memory with both files at root level.
-            var archiveBytes = BuildRuntimeModuleZip(dllBytes, psd1Bytes);
+            // Include every embedded dependency so the extracted module loads on a clean host.
+            var archiveBytes = BuildRuntimeModuleZip(entries);
 
             // Parse manifest from PSD1 bytes via PowerShell.
             var psd1Content = Encoding.UTF8.GetString(psd1Bytes);
@@ -320,7 +337,7 @@ public partial class CompiledScript : CompiledLocalModule {
             if (manifestResult.IsErr(out var manifestError, out var objects)) return manifestError;
 
             if (objects.Count == 0 || objects[0].BaseObject is not Hashtable manifest) {
-                return Error.New($"Embedded runtime module manifest '{psd1ResourceName}' did not produce a hashtable.");
+                return Error.New($"Embedded runtime module manifest '{resourcePrefix}{RuntimeModuleName}.psd1' did not produce a hashtable.");
             }
 
             return new RuntimeModuleData(dllBytes, archiveBytes, manifest);
@@ -329,17 +346,13 @@ public partial class CompiledScript : CompiledLocalModule {
         }
     }
 
-    private static byte[] BuildRuntimeModuleZip(byte[] dllBytes, byte[] psd1Bytes) {
+    private static byte[] BuildRuntimeModuleZip(IReadOnlyList<(string Name, byte[] Content)> entries) {
         using var memoryStream = new MemoryStream();
         using (var archive = new ZipArchive(memoryStream, ZipArchiveMode.Create, true)) {
-            var dllEntry = archive.CreateReproducibleEntry($"{RuntimeModuleName}.dll");
-            using (var dllEntryStream = dllEntry.Open()) {
-                dllEntryStream.Write(dllBytes, 0, dllBytes.Length);
-            }
-
-            var psd1Entry = archive.CreateReproducibleEntry($"{RuntimeModuleName}.psd1");
-            using (var psd1EntryStream = psd1Entry.Open()) {
-                psd1EntryStream.Write(psd1Bytes, 0, psd1Bytes.Length);
+            foreach (var (name, content) in entries) {
+                var entry = archive.CreateReproducibleEntry(name);
+                using var entryStream = entry.Open();
+                entryStream.Write(content, 0, content.Length);
             }
         }
 
