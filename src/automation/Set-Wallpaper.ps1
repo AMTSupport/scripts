@@ -1,12 +1,12 @@
-Using module ..\common\Environment.psm1
-Using module ..\common\Logging.psm1
-Using module ..\common\Utils.psm1
-Using module ..\common\Scope.psm1
-Using module ..\common\Registry.psm1
-Using module ..\common\Assert.psm1
-Using module ..\common\Ensure.psm1
-Using module ..\common\Exit.psm1
-Using module ..\common\Blob.psm1
+Using module ../../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1
+
+
+
+
+
+
+
+
 
 Using module RunAsUser
 
@@ -166,7 +166,7 @@ function Get-ReusableFile {
 
     process {
         [System.IO.DirectoryInfo]$Local:WallpaperFolder = Get-Item -Path $Script:WallpaperFolder;
-        [System.IO.FileInfo]$Local:ExistingFile = Find-FileByHash -Hash:(Get-FileHash -Path $Path -Algorithm MD5) -Path:$Local:WallpaperFolder -Filter:'*.png';
+        [System.IO.FileInfo]$Local:ExistingFile = Find-FileByHash -Hash:(Get-BlobCompatableHash -Path $Path) -Path:$Local:WallpaperFolder -Filter:'*.png';
         if ($Local:ExistingFile) {
             Remove-Item -Path $Path; # Remove the file if it is the same as an existing file.
             $Path = $Local:ExistingFile;
@@ -175,7 +175,7 @@ function Get-ReusableFile {
             do {
                 [System.IO.DirectoryInfo]$Local:FileName = [IO.Path]::GetFileNameWithoutExtension([System.IO.Path]::GetRandomFileName()) + '.png';
                 [System.IO.FileInfo]$Local:NewPath = [System.IO.Path]::Combine($WallpaperFolder.FullName, $FileName);
-            } while (Test-Path -Path $Path);
+            } while (Test-Path -Path $Local:NewPath);
 
             Move-Item -Path:$Path -Destination:$Local:NewPath;
             $Path = $Local:NewPath;

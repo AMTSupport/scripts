@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Management.Automation;
+using System.Text.RegularExpressions;
+using System.Threading;
+using CliWrap;
+using CliWrap.Buffered;
+using Microsoft.Win32;
+
+namespace AMT.PowerShell.Common.Commands.Registry;
+
+/// <summary>Runs a script block against each local user's registry hive.</summary>
+/// <remarks>
+/// Enumerates all user profiles under HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList
+/// (filtering to standard and AzureAD SIDs). For each profile, temporarily loads the
+/// <c>ntuser.dat</c> hive via <c>reg.exe</c> if it is not already mounted, invokes the script block,
+/// then unloads the hive if it was loaded by this cmdlet.
+/// The script block receives a PSObject with <c>SID</c>, <c>UserHive</c>, and <c>Username</c> properties.
+/// Only supported on Windows.
+/// </remarks>
+/// <example>
+/// <code>
+/// Invoke-OnEachUserHive -ScriptBlock {
+///     param($hive)
+///     Set-RegistryKey -Path "Registry::HKEY_USERS\$($hive.SID)\SOFTWARE\MyApp" -Key 'Setting' -Value '1' -Kind DWord
+/// }
+/// </code>
+/// Writes a DWord registry value to every loaded user hive.
+/// </example>
+[Cmdlet("Invoke", "OnEachUserHive")]
+public sealed class InvokeOnEachUserHiveCommand : PSCmdlet {
+    // Generous timeouts: hive files can be large; unload is typically faster.
+    private const int HiveLoadTimeoutMs = 30_000;
+    private const int HiveUnloadTimeoutMs = 15_000;
+
+    // Seams for deterministic tests: override replaces the reg.exe process call.
+    // Signature mirrors the real method: (sid, hivePath) → success.
+    internal static Func<string, string, bool>? HiveLoaderOverride { get; set; }
+    // Signature: (sid) → success.
+    internal static Func<string, bool>? HiveUnloaderOverride { get; set; }
+
+    private const string ProfileListPath =
+        @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+
+    // Matches standard Windows local-account and AzureAD SIDs.
+    private static readonly Regex SidPattern = new(
+        @"^(?:S-1-5-21|S-1-12-1)-\d+-\d+-\d+-\d+$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Script block to execute for each user profile;
+    /// receives a PSObject with <c>SID</c>, <c>UserHive</c>, and <c>Username</c>.
+    /// </summary>
+    [Parameter(Mandatory = true, Position = 0)]
+    [ValidateNotNull]
+    public ScriptBlock ScriptBlock { get; set; } = null!;
+
+    protected override void ProcessRecord() {
+        if (!RegistryHelper.IsRegistrySupported) {
+            RegistryHelper.WriteUnsupportedError(this);
+            return;
+        }
+
+        var profiles = GetUserProfiles();
+
+        foreach (var profile in profiles) {
+            // Recheck per profile; a hive may be unloaded while earlier callbacks run.
+            var wasLoaded = IsHiveLoaded(profile.Sid);
+            var loadedByUs = false;
+
+            if (!wasLoaded) {
+                loadedByUs = TryLoadHive(profile.Sid, profile.UserHive);
+                if (!loadedByUs) {
+                    this.WriteWarning($"Failed to load user hive for SID '{profile.Sid}'; skipping.");
+                    continue;
+                }
+            }
+
+            try {
+                var hiveObject = BuildHiveObject(profile);
+                foreach (var result in this.ScriptBlock.Invoke(hiveObject)) {
+                    this.WriteObject(result);
+                }
+            } finally {
+                if (loadedByUs) {
+                    // Release registry handles before unloading.
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    if (!TryUnloadHive(profile.Sid)) {
+                        this.WriteWarning(
+                            $"Failed to unload user hive for SID '{profile.Sid}'; the hive may remain loaded.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static IReadOnlyList<UserProfile> GetUserProfiles() {
+        var profiles = new List<UserProfile>();
+
+        using var profileList = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(ProfileListPath);
+        if (profileList is null) {
+            return profiles;
+        }
+
+        foreach (var sid in profileList.GetSubKeyNames()) {
+            if (!SidPattern.IsMatch(sid)) {
+                continue;
+            }
+
+            string? profilePath;
+            using (var sidKey = profileList.OpenSubKey(sid)) {
+                profilePath = sidKey?.GetValue("ProfileImagePath") as string;
+            }
+
+            if (string.IsNullOrEmpty(profilePath)) {
+                continue;
+            }
+
+            var hivePath = Path.Combine(profilePath!, "ntuser.dat");
+            if (!File.Exists(hivePath)) {
+                continue;
+            }
+
+            var username = Path.GetFileName(
+                profilePath!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+            profiles.Add(new UserProfile(sid, hivePath, username));
+        }
+
+        return profiles;
+    }
+
+    // Enumerates HKEY_USERS to check whether the SID hive is currently mounted.
+    private static bool IsHiveLoaded(string sid) {
+        try {
+            using var hive = Microsoft.Win32.Registry.Users.OpenSubKey(sid);
+            return hive is not null;
+        } catch {
+            // If HKEY_USERS cannot be opened, treat the hive as unloaded.
+            return false;
+        }
+    }
+
+    // Resolve reg.exe from the system directory;
+    // never rely on the executable search path (CWE-426).
+    private static string RegExePath =>
+        Path.Combine(Environment.SystemDirectory, "reg.exe");
+
+    private static bool TryLoadHive(string sid, string hivePath) {
+        if (HiveLoaderOverride is not null) {
+            return HiveLoaderOverride(sid, hivePath);
+        }
+
+        return TryRunReg(new[] { "load", $@"HKU\{sid}", hivePath }, HiveLoadTimeoutMs);
+    }
+
+    // Returns true when reg.exe unloaded successfully within the timeout.
+    private static bool TryUnloadHive(string sid) {
+        if (HiveUnloaderOverride is not null) {
+            return HiveUnloaderOverride(sid);
+        }
+
+        return TryRunReg(new[] { "unload", $@"HKU\{sid}" }, HiveUnloadTimeoutMs);
+    }
+
+    private static bool TryRunReg(string[] args, int timeoutMilliseconds) {
+        try {
+            using var timeout = new CancellationTokenSource(timeoutMilliseconds);
+            var result = Cli.Wrap(RegExePath)
+                .WithArguments(args)
+                .WithValidation(CommandResultValidation.None)
+                .ExecuteBufferedAsync(timeout.Token)
+                .GetAwaiter()
+                .GetResult();
+
+            return result.ExitCode == 0;
+        } catch (Exception ex) when (ex is OperationCanceledException or Win32Exception or InvalidOperationException or NotSupportedException) {
+            return false;
+        }
+    }
+
+    private static PSObject BuildHiveObject(UserProfile profile) {
+        var obj = new PSObject();
+        obj.Properties.Add(new PSNoteProperty("SID", profile.Sid));
+        obj.Properties.Add(new PSNoteProperty("UserHive", profile.UserHive));
+        obj.Properties.Add(new PSNoteProperty("Username", profile.Username));
+        return obj;
+    }
+
+    // Plain class avoids IsExternalInit requirement on netstandard2.0.
+    private sealed class UserProfile {
+        public string Sid { get; }
+        public string UserHive { get; }
+        public string Username { get; }
+
+        public UserProfile(string sid, string userHive, string username) {
+            Sid = sid;
+            UserHive = userHive;
+            Username = username;
+        }
+    }
+}

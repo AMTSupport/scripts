@@ -1,16 +1,16 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
 
-Using module ..\..\common\Environment.psm1
-Using module ..\..\common\Logging.psm1
-Using module ..\..\common\Scope.psm1
-Using module ..\..\common\Exit.psm1
-Using module ..\..\common\Flag.psm1
-Using module ..\..\common\Input.psm1
-Using module ..\..\common\Assert.psm1
-Using module ..\..\common\Ensure.psm1
-Using module ..\..\common\Windows.psm1
-Using module ..\..\common\Temp.psm1
+Using module ../../../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1
+
+
+
+
+
+
+
+
+
 
 Using module PSWindowsUpdate
 Using module PowerShellGet
@@ -177,7 +177,7 @@ function Update-ToWin11(
         # $Private:Manufacturer = (Get-WmiObject -Class Win32_ComputerSystem).Manufacturer;
         $Private:InstallInfo = Get-InstallInfo -GetOnly;
         Test-ConfigValueOrSave -InstallInfo:$Private:InstallInfo -Key 'UpgradeToWin11' -GetBlock {
-            Get-UserConfirmation 'Upgrade windows' 'Do you want to upgrade to Windows 11?' $True;
+            Get-UserConfirmation -Title 'Upgrade windows' -Question 'Do you want to upgrade to Windows 11?' -DefaultChoice $True;
         };
 
         if (-not $Private:InstallInfo.UpgradeToWin11) {

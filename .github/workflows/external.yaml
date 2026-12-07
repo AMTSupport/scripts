@@ -3,9 +3,9 @@ name: External Script Updater
 on:
   workflow_dispatch:
   push:
-    paths: [ 'src/external/source/**', 'src/external/Update.ps1' ]
+    paths: ["src/external/source/**", "src/external/Update.ps1"]
   schedule:
-    - cron: '0 0 * * *'
+    - cron: "0 0 * * *"
 
 jobs:
   update:
@@ -14,6 +14,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+
+      - name: Setup DotNet
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Common Module
+        run: dotnet build src/AMT.PowerShell.Common/AMT.PowerShell.Common.csproj -c Release
 
       - name: Run Update Script
         shell: pwsh

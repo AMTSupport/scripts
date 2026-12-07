@@ -1,7 +1,7 @@
-﻿Using module ..\common\Environment.psm1
-Using module ..\common\Logging.psm1
-Using module ..\common\Input.psm1
-Using module ..\common\Utils.psm1
+﻿Using module ../../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1
+
+
+
 Using module .\Common.psm1
 
 [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Update')]
@@ -26,15 +26,8 @@ function New-HuduDatabase {
         [String]$Endpoint
     )
 
-    $Local:Companies = async {
-        Get-HuduCompanies -Endpoint $Endpoint;
-    };
-    $Local:BitWardenItems = async {
-        bw list items --search 'O365 Admin -' | ConvertFrom-Json;
-    };
-
-    $Local:Companies = $Local:Companies | await;
-    $Local:BitwardenItems = $Local:BitWardenItems | await;
+    $Local:Companies = Get-HuduCompanies -Endpoint $Endpoint;
+    $Local:BitwardenItems = bw list items --search 'O365 Admin -' | ConvertFrom-Json;
 
     $Local:DisplayItems = $Local:BitwardenItems `
     | Select-Object -Property name, id `

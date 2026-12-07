@@ -1,8 +1,8 @@
-Using module ..\common\Environment.psm1
-Using module ..\common\Input.psm1
-Using module ..\common\Logging.psm1
-Using module ..\common\Exit.psm1
-Using module ..\common\Utils.psm1
+Using module ../../Output/PowerShellModules/AMT.PowerShell.Common/AMT.PowerShell.Common.psd1
+
+
+
+
 
 [CmdletBinding()]
 param(
@@ -31,7 +31,7 @@ function Invoke-ApiRequest {
     $Local:Uri = "https://api.kaseyaquotemanager.com/v1/$Location";
     $Local:Headers = @{
         apiKey = Get-VarOrSave -VariableName 'KaseyaApiKey' -LazyValue {
-            Get-UserInput 'Kaseya API Key' 'Please enter your Kaseya API Key:';
+            Get-UserInput -Title 'Kaseya API Key' -Question 'Please enter your Kaseya API Key:';
         }
     }
 
