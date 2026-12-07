@@ -30,6 +30,45 @@ public sealed class CacheCommandTests {
         TryDeleteDirectory(_cacheFolder);
     }
 
+    [Test]
+    public void AcquireFileLock_ExcludesSameEntryUntilDisposed() {
+        var cachePath = CacheOperations.GetCachePath("locked");
+        var lockPath = cachePath + ".lock";
+
+        using (CacheOperations.AcquireFileLock(cachePath)) {
+            Assert.That(() => {
+                using var contender = File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }, Throws.InstanceOf<IOException>());
+
+            using var otherEntry = CacheOperations.AcquireFileLock(CacheOperations.GetCachePath("independent"));
+        }
+
+        using var reopened = File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        Assert.That(reopened.CanWrite, Is.True);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Publish_FailedWriteDoesNotExposePartialContent(bool existingEntry) {
+        var cachePath = CacheOperations.GetCachePath("publish-failure");
+        Directory.CreateDirectory(_cacheFolder);
+        if (existingEntry) {
+            File.WriteAllText(cachePath, "previous content");
+        }
+
+        Assert.That(() => CacheOperations.Publish(cachePath, temporaryPath => {
+            File.WriteAllText(temporaryPath, "partial content");
+            throw new InvalidOperationException("Synthetic write failure");
+        }), Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("Synthetic write failure"));
+
+        Assert.Multiple(() => {
+            Assert.That(Directory.GetFiles(_cacheFolder), Is.EqualTo(existingEntry ? new[] { cachePath } : Array.Empty<string>()));
+            if (existingEntry) {
+                Assert.That(File.ReadAllText(cachePath), Is.EqualTo("previous content"));
+            }
+        });
+    }
+
     // ── Get-CachedLocation ────────────────────────────────────────────────
 
     [Test]

@@ -1,4 +1,5 @@
-using System.Reflection;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using Compiler.Module.Compiled;
 using Compiler.Module.Resolvable;
 using Compiler.Requirements;
@@ -26,6 +27,39 @@ public class ScriptTests {
 
         var output = script.GetPowerShellObject().ThrowIfFail();
         Assert.That(output, Does.Contain("$RUNTIME_MODULE"));
+    }
+
+    [Test]
+    public void RuntimeModuleArchive_includes_dependency_resources_with_original_contents() {
+        using var temp = new TempFolder();
+        var document = CompiledDocument.FromBuilder(new TextEditor(new TextDocument(["param()"])), 0).ThrowIfFail();
+        var script = new CompiledScript(new PathedModuleSpec(temp.Path, Path.Combine(temp.Path, "Test.ps1")),
+            document, new RequirementGroup()) {
+            ResolvableParent = new ResolvableParent(temp.Path)
+        };
+        var runtime = script.Graph.Vertices.OfType<CompiledLocalArchiveModule>().Single();
+        using var stream = new MemoryStream(runtime.GetContentBytes().ThrowIfFail());
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+
+        var assembly = typeof(CompiledScript).Assembly;
+        const string prefix = "Compiler.Resources.RuntimeModule.";
+        var expectedNames = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(name => name[prefix.Length..])
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Multiple(() => {
+            Assert.That(expectedNames, Does.Contain("CliWrap.dll"));
+            Assert.That(expectedNames, Does.Contain("Polly.Core.dll"));
+            Assert.That(archive.Entries.Select(entry => entry.FullName), Is.EqualTo(expectedNames));
+        });
+
+        foreach (var entry in archive.Entries) {
+            using var original = assembly.GetManifestResourceStream(prefix + entry.FullName)!;
+            using var archived = entry.Open();
+            Assert.That(SHA256.HashData(archived), Is.EqualTo(SHA256.HashData(original)), entry.FullName);
+        }
     }
 
     [Test]

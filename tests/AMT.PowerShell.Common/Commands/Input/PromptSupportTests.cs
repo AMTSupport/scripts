@@ -67,6 +67,22 @@ public sealed class PromptSupportTests {
     }
 
     [Test]
+    public void PromptHistory_RetainsLatest500EntriesDuringSessionAndAfterReload() {
+        var history = PromptHistory.Shared(save: true);
+        var entries = Enumerable.Range(0, 501).Select(index => $"entry-{index}").ToArray();
+        foreach (var entry in entries) {
+            history.Add(entry);
+        }
+        history.Add("   ");
+
+        var expected = entries.Skip(1).ToArray();
+        Assert.Multiple(() => {
+            Assert.That(history.Entries, Is.EqualTo(expected));
+            Assert.That(PromptHistory.Shared(save: true).Entries, Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
     public void PromptHistory_UniqueIsolatedByTitleAndQuestion() {
         var first = PromptHistory.Unique("Title", "Question", save: true);
         first.Add("first");
@@ -174,6 +190,30 @@ public sealed class PromptSupportTests {
             Assert.That(layout.RowCount, Is.EqualTo(2));
             Assert.That(layout.CursorRow, Is.EqualTo(1));
             Assert.That(layout.CursorColumn, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void PromptLayout_CursorCanMoveToEarlierRowWithoutHidingWrappedText() {
+        var layout = PromptLayout.Compute(promptLength: 8, textLength: 15, cursorOffset: 1, width: 10);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.RowCount, Is.EqualTo(3));
+            Assert.That(layout.EndRow, Is.EqualTo(2));
+            Assert.That(layout.CursorRow, Is.Zero);
+            Assert.That(layout.CursorColumn, Is.EqualTo(9));
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(-5)]
+    public void PromptLayout_UsesOneColumnWhenTerminalWidthIsUnavailable(int width) {
+        var layout = PromptLayout.Compute(promptLength: 2, textLength: 3, cursorOffset: -1, width: width);
+
+        Assert.Multiple(() => {
+            Assert.That(layout.RowCount, Is.EqualTo(6));
+            Assert.That(layout.CursorRow, Is.EqualTo(2));
+            Assert.That(layout.CursorColumn, Is.Zero);
         });
     }
 
