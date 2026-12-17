@@ -420,6 +420,34 @@ function Install-Driver_Canon {
         Invoke-Info "Driver name selected: $Local:SelectedDriverName";
 
         Invoke-Info "Inf file found: $($Local:InfPath.FullName)";
+
+        # Since June 2026 Canon signs its own driver packages instead of using WHQL. Until the
+        # publisher certificate is trusted this machine, pnputil refuses the catalog with
+        # 0xE0000242 - the non-interactive equivalent of the Windows "Install this driver
+        # software?" prompt. The package ships the catalog signer itself at misc\Cert\cnp60m.cer;
+        # trust it the same way Canon's own installer does. Failure here is not fatal: pnputil
+        # runs anyway and reports the real error.
+        [System.IO.FileInfo]$Local:PublisherCert = Get-ChildItem -LiteralPath (Join-Path $Local:ExpandedPath 'misc\Cert') -Filter '*.cer' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1;
+        if ($Local:PublisherCert) {
+            try {
+                [String]$Local:PublisherThumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $Local:PublisherCert.FullName).Thumbprint;
+                [Boolean]$Local:PublisherTrusted = [Boolean](Get-ChildItem -Path 'Cert:\LocalMachine\TrustedPublisher' -ErrorAction SilentlyContinue | Where-Object { $_.Thumbprint -eq $Local:PublisherThumbprint });
+                if (-not $Local:PublisherTrusted) {
+                    Invoke-Info "Trusting Canon driver publisher certificate $Local:PublisherThumbprint in LocalMachine\TrustedPublisher...";
+                    if (Get-Command -Name Import-Certificate -ErrorAction SilentlyContinue) {
+                        Import-Certificate -FilePath $Local:PublisherCert.FullName -CertStoreLocation 'Cert:\LocalMachine\TrustedPublisher' -ErrorAction Stop | Out-Null;
+                    } else {
+                        certutil.exe -addstore -f TrustedPublisher $Local:PublisherCert.FullName | Out-Null;
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "certutil exited with $LASTEXITCODE";
+                        }
+                    }
+                }
+            } catch {
+                Invoke-Warn "Could not trust the Canon publisher certificate: $($_.Exception.Message)";
+            }
+        }
+
         Invoke-Info 'Staging Canon driver package...';
         [Object[]]$Local:PnputilOutput = pnputil.exe /add-driver $Local:InfPath.FullName /install 2>&1;
         [Int32]$Local:PnputilExitCode = $LASTEXITCODE;
@@ -432,7 +460,11 @@ function Install-Driver_Canon {
             # package really did land in the driver store.
             Invoke-Info "pnputil reported no matching device (exit 259); package staged as $Local:PublishedInf.";
         } elseif ($Local:PnputilExitCode -ne 0 -and $Local:PnputilExitCode -ne 3010) {
-            throw "pnputil failed to stage $InfName (exit code $Local:PnputilExitCode). $Local:PnputilText";
+            [String]$Local:FailureHint = '';
+            if ($Local:PnputilExitCode -eq -536870334) {
+                $Local:FailureHint = ' The catalog publisher is not trusted on this machine (0xE0000242); check the Canon publisher certificate is in LocalMachine\TrustedPublisher and that the DigiCert Trusted Root G4 chain is available.';
+            }
+            throw "pnputil failed to stage $InfName (exit code $Local:PnputilExitCode). $Local:PnputilText$($Local:FailureHint)";
         }
 
         # Register from the published package that pnputil just created, so the INF path and the
