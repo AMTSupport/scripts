@@ -40,7 +40,9 @@ public class CompiledRemoteModule : Compiled, IDisposable {
     private Lock UpdatingArchiveLock { get; } = new();
     private Option<byte[]> UpdatedContentBytes;
 
-    private readonly Fin<string> IdentityHash;
+    private const string RewriteFormatVersion = "amt-remote-module-v1";
+
+    private Fin<string> IdentityHash;
 
     public override ContentType Type => ContentType.Zip;
 
@@ -73,6 +75,8 @@ public class CompiledRemoteModule : Compiled, IDisposable {
     }
 
     public override Fin<string> GetIdentityHash() => this.IdentityHash;
+
+    public override Fin<byte[]> GetHashableContentBytes() => this.GetIdentityHash().Map(Encoding.UTF8.GetBytes);
 
     public override void CompleteCompileAfterResolution() => this.UpdateArchiveContents();
 
@@ -261,6 +265,7 @@ public class CompiledRemoteModule : Compiled, IDisposable {
             originalArchive.ExtractToDirectory(expandedPath, true);
 
             this.RewriteRequiredModules(expandedPath);
+            this.IdentityHash = Convert.ToHexString(ComputeStableHash(expandedPath));
             this.MoveModuleManifest(expandedPath);
 
             var tempArchivePath = Path.Join(RewritingFolder, $"{uniqueModuleName}.nupkg");
@@ -338,8 +343,31 @@ public class CompiledRemoteModule : Compiled, IDisposable {
         GC.SuppressFinalize(this);
     }
 
-    private void MoveModuleManifest(string expandedRoot) {
+    private static byte[] ComputeStableHash(string expandedRoot) {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var separator = new byte[] { 0 };
 
+        hash.AppendData(Encoding.UTF8.GetBytes($"{RewriteFormatVersion}\0"));
+        var files = Directory.EnumerateFiles(expandedRoot, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(expandedRoot, path).Replace('\\', '/'))
+            .OrderBy(path => path, StringComparer.Ordinal);
+
+        foreach (var relativePath in files) {
+            hash.AppendData(Encoding.UTF8.GetBytes(relativePath));
+            hash.AppendData(separator);
+            using var stream = File.OpenRead(Path.Combine(expandedRoot, relativePath));
+            var buffer = new byte[81920];
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0) {
+                hash.AppendData(buffer, 0, read);
+            }
+            hash.AppendData(separator);
+        }
+
+        return hash.GetHashAndReset();
+    }
+
+    private void MoveModuleManifest(string expandedRoot) {
         var manifestPath = Path.Join(expandedRoot, $"{this.ModuleSpec.Name}.psd1");
         if (File.Exists(manifestPath)) {
             if (this.GetNameHash().IsErr(out var nameHashError, out var nameHash)) {

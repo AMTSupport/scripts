@@ -55,6 +55,11 @@ public abstract class Compiled(ModuleSpec moduleSpec, RequirementGroup requireme
         ?? Fin.Fail<byte[]>(Error.New($"Content bytes were not initialised for {this.ModuleSpec.Name}."));
 
     /// <summary>
+    /// Gets the stable bytes used when computing the module's hash.
+    /// </summary>
+    public virtual Fin<byte[]> GetHashableContentBytes() => this.GetContentBytes();
+
+    /// <summary>
     /// Gets combined the hash of the content and requirements of the module.
     /// </summary>
     public Fin<string> ComputedHash() {
@@ -62,7 +67,7 @@ public abstract class Compiled(ModuleSpec moduleSpec, RequirementGroup requireme
         // So we need to tell the compiler to not optimize this method.
         [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
         Fin<string> ComputeHash() {
-            if (this.GetContentBytes().IsErr(out var error, out var bytes)) {
+            if (this.GetHashableContentBytes().IsErr(out var error, out var bytes)) {
                 return error;
             }
 

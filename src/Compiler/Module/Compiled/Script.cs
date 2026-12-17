@@ -102,16 +102,38 @@ public partial class CompiledScript : CompiledLocalModule {
             }
         }
 
-        await Task.WhenAll(script.Graph.Vertices.Where(compiled => compiled is CompiledLocalModule).Select(async compiled => {
-            var imports = script.Graph.OutEdges(compiled).Select(edge => edge.Target);
-            var issues = await Analyser.Analyser.Analyse((CompiledLocalModule)compiled, [.. imports]);
-            issues.ForEach(issue => Program.Errors.Add(issue.Enrich(compiled.ModuleSpec)));
-        }));
-
         return script;
     }
 
+    public void FinaliseGraph() {
+        var visited = new System.Collections.Generic.HashSet<Compiled>();
+        foreach (var module in this.Graph.Vertices) {
+            FinaliseModule(module, visited);
+        }
+    }
+
+    public async Task Analyse() {
+        await Task.WhenAll(this.Graph.Vertices.Where(compiled => compiled is CompiledLocalModule).Select(async compiled => {
+            var imports = this.Graph.OutEdges(compiled).Select(edge => edge.Target);
+            var issues = await Analyser.Analyser.Analyse((CompiledLocalModule)compiled, [.. imports]);
+            issues.ForEach(issue => Program.Errors.Add(issue.Enrich(compiled.ModuleSpec)));
+        }));
+    }
+
+    private void FinaliseModule(Compiled module, System.Collections.Generic.HashSet<Compiled> visited) {
+        if (!visited.Add(module)) return;
+
+        if (this.Graph.TryGetOutEdges(module, out var dependencies)) {
+            foreach (var edge in dependencies) {
+                FinaliseModule(edge.Target, visited);
+            }
+        }
+
+        module.CompleteCompileAfterResolution();
+    }
+
     public override Fin<string> GetPowerShellObject() {
+        this.FinaliseGraph();
         var template = Template.Value;
         var embeddedModules = new StringBuilder();
         embeddedModules.AppendLine("$Script:EMBEDDED_MODULES = @(");

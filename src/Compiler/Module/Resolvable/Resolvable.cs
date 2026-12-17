@@ -225,12 +225,22 @@ public class ResolvableParent {
             nextBatch.ToList().ForEach(mod => graph.RemoveVertex(mod));
         }
 
+        var compiledScripts = this.Resolvables.Values
+            .Where(resolvable => resolvable.Compiled.IsSome)
+            .Select(resolvable => resolvable.Compiled.Unwrap().Unwrap())
+            .OfType<CompiledScript>()
+            .ToList();
+
+        foreach (var script in compiledScripts) {
+            script.FinaliseGraph();
+        }
+
+        await Task.WhenAll(compiledScripts.Select(script => script.Analyse()));
+
         var completionTasks = this.Resolvables.Values
             .Where(resolvable => resolvable.Compiled.IsSome)
             .Select(async resolvable => {
                 var compiled = resolvable.Compiled.Unwrap().Unwrap();
-                compiled.CompleteCompileAfterResolution();
-
                 if (compiled is not CompiledScript script) {
                     return;
                 }

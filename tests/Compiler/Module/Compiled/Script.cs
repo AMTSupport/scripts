@@ -9,6 +9,8 @@ using Compiler.Module.Compiled;
 using Compiler.Module.Resolvable;
 using Compiler.Requirements;
 using Compiler.Text;
+using QuikGraph;
+using RealCompiled = Compiler.Module.Compiled.Compiled;
 
 namespace Compiler.Test.Module.Compiled;
 
@@ -18,6 +20,38 @@ public sealed class CompiledScriptTests {
     public void GetRootParent_ReturnsSelf() {
         var module = CompiledLocalModuleTests.TestData.CreateModule<CompiledScript>();
         Assert.That(module.GetRootParent(), Is.EqualTo(module));
+    }
+
+    [Test]
+    public async Task GetPowerShellObject_RootImportsMatchFinalEmbeddedModuleHashes() {
+        var root = CompiledLocalModuleTests.TestData.CreateModule<CompiledScript>("Write-Host 'Root';");
+        var local = CompiledLocalModuleTests.TestData.CreateModule<CompiledLocalModule>("Write-Host 'Local';", "Local");
+        var remote = await CompiledRemoteModuleTests.TestData.GetTestRemoteModule();
+
+        root.Graph.AddVertex(remote);
+        root.Graph.AddVertex(local);
+        remote.RootScript = root;
+        local.RootScript = root;
+
+        root.Requirements.AddRequirement(local.ModuleSpec);
+        root.Graph.AddEdge(new Edge<RealCompiled>(root, local));
+        local.Requirements.AddRequirement(remote.ModuleSpec);
+        root.Graph.AddEdge(new Edge<RealCompiled>(local, remote));
+
+        var output = root.GetPowerShellObject().Unwrap();
+        var embeddedNames = Regex.Matches(output, @"Name = '(?<name>[^']+)';\s*Version = '[^']+';\s*Hash = '(?<hash>[^']+)'")
+            .Select(match => $"{match.Groups["name"].Value}-{match.Groups["hash"].Value}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var rootContent = DecodeBase64Payload(GetEmbeddedModulePayload(output));
+        var referencedNames = Regex.Matches(rootContent, @"Using module '(?<name>[^']+)'")
+            .Select(match => match.Groups["name"].Value)
+            .ToArray();
+
+        Assert.Multiple(() => {
+            Assert.That(embeddedNames, Is.Not.Empty);
+            Assert.That(referencedNames, Is.Not.Empty);
+            Assert.That(referencedNames, Is.SubsetOf(embeddedNames));
+        });
     }
 
     [Test]

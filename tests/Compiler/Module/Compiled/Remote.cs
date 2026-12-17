@@ -2,6 +2,7 @@
 // Licensed under the AGPL-3.0-or-later License, See LICENSE in the project root
 // for license information.
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Management.Automation.Language;
 using System.Reflection;
@@ -9,6 +10,8 @@ using System.Text;
 using Compiler.Module.Compiled;
 using Compiler.Module.Resolvable;
 using Compiler.Requirements;
+using QuikGraph;
+using RealCompiled = Compiler.Module.Compiled.Compiled;
 
 namespace Compiler.Test.Module.Compiled;
 
@@ -45,6 +48,19 @@ public class CompiledRemoteModuleTests {
     }
 
     [Test]
+    public async Task FinalIdentityHash_ChangesWhenRewrittenDependencyChanges() {
+        var firstHash = await GetConsumerIdentityHash("function Get-Dep { 'one' }");
+        var secondHash = await GetConsumerIdentityHash("function Get-Dep { 'two' }");
+        var repeatedHash = await GetConsumerIdentityHash("function Get-Dep { 'one' }");
+
+        Assert.Multiple(() => {
+            Assert.That(firstHash, Is.Not.Empty);
+            Assert.That(secondHash, Is.Not.EqualTo(firstHash));
+            Assert.That(repeatedHash, Is.EqualTo(firstHash));
+        });
+    }
+
+    [Test]
     public async Task StringifyContent_RenamesEmbeddedArchiveManifestToHash() {
         var module = await TestData.GetTestRemoteModule();
         var stringifiedContent = module.StringifyContent().Unwrap();
@@ -68,6 +84,63 @@ public class CompiledRemoteModuleTests {
                 Assert.That(manifestText.Contains("RequiredVersion", StringComparison.Ordinal), Is.False);
             }
         });
+    }
+
+    private static async Task<string> GetConsumerIdentityHash(string dependencyContent) {
+        var rootDir = TestUtils.GenerateUniqueDirectory();
+        var dependencySpec = new ModuleSpec("SyntheticDep", requiredVersion: new Version("1.0.0"));
+        var consumerSpec = new ModuleSpec("SyntheticConsumer", requiredVersion: new Version("1.0.0"));
+
+        var dependencyNupkg = CreateSyntheticNupkg(rootDir, dependencySpec.Name, "1.0.0", dependencyContent);
+        var consumerNupkg = CreateSyntheticNupkg(rootDir, consumerSpec.Name, "1.0.0", "function Get-Consumer { 'ok' }", dependencySpec.Name);
+
+        var parent = new ResolvableParent(rootDir);
+        var dependencyResolvable = new ResolvableRemoteModule(dependencySpec) { CachedFile = dependencyNupkg.AsOption() };
+        parent.Graph.AddVertex(dependencyResolvable);
+        var dependency = (CompiledRemoteModule)(await dependencyResolvable.IntoCompiled(parent)).Unwrap();
+
+        var consumerResolvable = new ResolvableRemoteModule(consumerSpec) { CachedFile = consumerNupkg.AsOption() };
+        var consumer = (CompiledRemoteModule)(await consumerResolvable.IntoCompiled(parent)).Unwrap();
+
+        var root = CompiledLocalModuleTests.TestData.CreateModule<CompiledScript>("Write-Host 'Root';");
+        consumer.RootScript = root;
+        dependency.RootScript = root;
+        root.Graph.AddVertex(consumer);
+        root.Graph.AddVertex(dependency);
+        root.Graph.AddEdge(new Edge<RealCompiled>(consumer, dependency));
+        root.Graph.AddEdge(new Edge<RealCompiled>(root, consumer));
+
+        dependency.CompleteCompileAfterResolution();
+        consumer.CompleteCompileAfterResolution();
+        return consumer.GetIdentityHash().Unwrap();
+    }
+
+    private static string CreateSyntheticNupkg(string directory, string name, string version, string rootModuleContent, string? requiredModuleName = null) {
+        var path = Path.Combine(directory, $"{name}.{version}.nupkg");
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+
+        var manifest = new StringBuilder()
+            .AppendLine("@{")
+            .AppendLine(CultureInfo.InvariantCulture, $"    ModuleVersion = '{version}'")
+            .AppendLine(CultureInfo.InvariantCulture, $"    RootModule = '{name}.psm1'");
+        if (requiredModuleName is not null) {
+            manifest.AppendLine("    RequiredModules = @(")
+                .AppendLine(CultureInfo.InvariantCulture, $"        @{{ ModuleName = '{requiredModuleName}'; RequiredVersion = '{version}' }}")
+                .AppendLine("    )");
+        }
+        manifest.AppendLine("}");
+
+        var manifestEntry = archive.CreateEntry($"{name}.psd1");
+        using (var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false))) {
+            writer.Write(manifest.ToString());
+        }
+
+        var moduleEntry = archive.CreateEntry($"{name}.psm1");
+        using (var writer = new StreamWriter(moduleEntry.Open(), new UTF8Encoding(false))) {
+            writer.Write(rootModuleContent);
+        }
+
+        return path;
     }
 
     public static class TestData {

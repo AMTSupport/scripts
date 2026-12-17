@@ -54,7 +54,9 @@ internal static class Psd1Serializer {
         var sb = new StringBuilder();
         sb.AppendLine("@{");
 
-        foreach (DictionaryEntry entry in table) {
+        var entries = table.Cast<DictionaryEntry>()
+            .OrderBy(entry => entry.Key?.ToString() ?? string.Empty, StringComparer.Ordinal);
+        foreach (var entry in entries) {
             var key = entry.Key?.ToString() ?? string.Empty;
             var keyStr = IsBareKey(key) ? key : SerializeString(key);
             var valueStr = SerializeValue(entry.Value, indentLevel + 1);
