@@ -18,8 +18,7 @@ Asserts that two values are equal.
 ## SYNTAX
 
 ```powershell
-Assert-Equal [-Object] <Object> [-Expected] <Object> [[-Message] <String>] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Assert-Equal [-Object] <Object> [-Expected] <Object> [[-Message] <string>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -30,16 +29,16 @@ The Assert-Equal function compares two values and throws an error if they are no
 
 ### EXAMPLE 1
 
-```
+```powershell
 This will pass as the expected value is equal to the actual value.
 ```powershell
 Assert-Equal -Expected 5 -Actual 5
 ```
-```powershell
+```
 
 ### EXAMPLE 2
 
-```
+```powershell
 This will throw an error as the expected value is not equal to the actual value.
 ```powershell
 Assert-Equal -Expected 5 -Actual 3
@@ -48,36 +47,25 @@ Assert-Equal -Expected 5 -Actual 3
 
 ## PARAMETERS
 
-### -Object
-
-The object you want to test against the expected value.
-
-```yaml
-Type: Object
-Parameter Sets: (All)
-Aliases:
-
-Required: True
-Position: 1
-Default value: None
-Accept pipeline input: True (ByValue)
-Accept wildcard characters: False
-```
-
 ### -Expected
 
 The expected value.
 
 ```yaml
-Type: Object
-Parameter Sets: (All)
-Aliases:
-
-Required: True
-Position: 2
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Object
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -Message
@@ -85,38 +73,53 @@ Accept wildcard characters: False
 \{\{ Fill Message Description \}\}
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 3
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 2
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -ProgressAction
+### -Object
 
-\{\{ Fill ProgressAction Description \}\}
+The object you want to test against the expected value.
 
 ```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Object
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: true
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
+
+### System.Object
 
 ## OUTPUTS
 

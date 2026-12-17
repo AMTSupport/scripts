@@ -18,7 +18,7 @@ Releases a lock file handle and removes the lock file.
 ## SYNTAX
 
 ```powershell
-Release-LockFile [[-LockHandle] <IDisposable>] [[-LockPath] <String>]
+Release-LockFile [[-LockHandle] <IDisposable>] [[-LockPath] <string>]
 ```
 
 ## DESCRIPTION
@@ -43,15 +43,20 @@ PS C:\> {{ Add example code here }}
 The file handle returned by Wait-LockFile.
 
 ```yaml
-Type: IDisposable
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 1
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.IDisposable
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -LockPath
@@ -59,15 +64,20 @@ Accept wildcard characters: False
 Full path to the lock file.
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 2
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ## INPUTS

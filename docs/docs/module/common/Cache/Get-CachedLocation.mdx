@@ -18,9 +18,8 @@ Get the location of a cached file, creating it if needed.
 ## SYNTAX
 
 ```powershell
-Get-CachedLocation [-Name] <String> [[-MaxAge] <TimeSpan>] [[-IsValidBlock] <ScriptBlock>]
- [-CreateBlock] <ScriptBlock> [[-WriteBlock] <ScriptBlock>] [-NoCache] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Get-CachedLocation [-Name] <string> [[-MaxAge] <timespan>] [[-IsValidBlock] <scriptblock>]
+ [-CreateBlock] <scriptblock> [[-WriteBlock] <scriptblock>] [-NoCache] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -41,37 +40,26 @@ PS C:\> {{ Add example code here }}
 
 ## PARAMETERS
 
-### -Name
+### -CreateBlock
 
-The unique name of the cache file, used to generate the file path.
-
-```yaml
-Type: String
-Parameter Sets: (All)
-Aliases:
-
-Required: True
-Position: 1
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -MaxAge
-
-The maximum age of the cache file.
-If left empty, the cache file will always be considered valid by age.
+A script block that creates the content to be cached;
+If WriteBlock not customised this will write verbatim into the cache file.
 
 ```yaml
-Type: TimeSpan
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 2
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.ScriptBlock
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 3
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -IsValidBlock
@@ -80,32 +68,84 @@ A script block that determines if the cached content is still valid.
 This should have one parameter: Path and return a boolean value.
 
 ```yaml
-Type: ScriptBlock
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 3
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.ScriptBlock
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 2
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -CreateBlock
+### -MaxAge
 
-A script block that creates the content to be cached;
-If WriteBlock not customised this will write verbatim into the cache file.
+The maximum age of the cache file.
+If left empty, the cache file will always be considered valid by age.
 
 ```yaml
-Type: ScriptBlock
-Parameter Sets: (All)
-Aliases:
+Type: System.TimeSpan
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
 
-Required: True
-Position: 4
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+### -Name
+
+The unique name of the cache file, used to generate the file path.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -NoCache
+
+Indicates that the cache should be ignored and to recreate the content.
+
+```yaml
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -WriteBlock
@@ -114,63 +154,40 @@ A script block that writes the content to the cache file;
 This should have two parameters: Path and Content.
 
 ```yaml
-Type: ScriptBlock
-Parameter Sets: (All)
-Aliases:
+Type: System.Management.Automation.ScriptBlock
+DefaultValue: >-
+  {
+              param(
+                  [Parameter(Mandatory)]
+                  [ValidateNotNullOrEmpty()]
+                  [String]$Path,
 
-Required: False
-Position: 5
-      Default value: {
-            param(
-                [Parameter(Mandatory)]
-                [ValidateNotNullOrEmpty()]
-                [String]$Path,
+                  [Parameter(Mandatory)]
+                  [Object]$Content
+              )
 
-                [Parameter(Mandatory)]
-                [Object]$Content
-            )
-
-            $Content | Set-Content -Path $Path -Encoding UTF8;
-        }
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -NoCache
-
-Indicates that the cache should be ignored and to recreate the content.
-
-```yaml
-Type: SwitchParameter
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: False
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -ProgressAction
-
-\{\{ Fill ProgressAction Description \}\}
-
-```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+              $Content | Set-Content -Path $Path -Encoding UTF8;
+          }
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 4
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
 

@@ -20,15 +20,14 @@ Writes a message to the console or returns it, based on provided parameters.
 ### Splat (Default)
 
 ```powershell
-Invoke-Write -PSMessage <String> [-PSPrefix <String>] -PSColour <String> [-MultiLineIndent <Int32>]
- [-ShouldWrite <Boolean>] [-PassThru] [-InformationTag <String>] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Invoke-Write -PSMessage <string> -PSColour <string> [-PSPrefix <string>] [-MultiLineIndent <int>]
+ [-ShouldWrite <bool>] [-PassThru] [-InformationTag <string>] [<CommonParameters>]
 ```
 
 ### InputObject
 
 ```powershell
-Invoke-Write [[-InputObject] <Hashtable>] [-ProgressAction <ActionPreference>] [<CommonParameters>]
+Invoke-Write [[-InputObject] <hashtable>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -52,69 +51,47 @@ Invoke-Write @{ PSMessage = "Hello World"; PSColour = "Green"; PassThru = $true;
 
 ## PARAMETERS
 
+### -InformationTag
+
+\{\{ Fill InformationTag Description \}\}
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
 ### -InputObject
 
 A hashtable of parameters to be splatted into Invoke-Write.
 When passed, all other parameters are ignored.
 
 ```yaml
-Type: Hashtable
-Parameter Sets: InputObject
-Aliases:
-
-Required: False
-Position: 1
-Default value: None
-Accept pipeline input: True (ByValue)
-Accept wildcard characters: False
-```
-
-### -PSMessage
-
-Specifies the message to be logged.
-
-```yaml
-Type: String
-Parameter Sets: Splat
-Aliases:
-
-Required: True
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -PSPrefix
-
-An optional Unicode prefix (e.g., emoji) to prepend to the output if Unicode is supported.
-
-```yaml
-Type: String
-Parameter Sets: Splat
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -PSColour
-
-Specifies the color of the message text if colour output is supported.
-
-```yaml
-Type: String
-Parameter Sets: Splat
-Aliases:
-
-Required: True
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.Collections.Hashtable
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: InputObject
+  Position: 0
+  IsRequired: false
+  ValueFromPipeline: true
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -MultiLineIndent
@@ -122,31 +99,20 @@ Accept wildcard characters: False
 Sets the number of characters to indent multiline message lines.
 
 ```yaml
-Type: Int32
-Parameter Sets: Splat
-Aliases:
-
-Required: False
-Position: Named
-Default value: 0
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -ShouldWrite
-
-Indicates whether the function should write the message to the console.
-
-```yaml
-Type: Boolean
-Parameter Sets: Splat
-Aliases:
-
-Required: False
-Position: Named
-Default value: False
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.Int32
+DefaultValue: 0
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -PassThru
@@ -154,54 +120,124 @@ Accept wildcard characters: False
 When set, returns the formatted message instead of writing it to the console.
 
 ```yaml
-Type: SwitchParameter
-Parameter Sets: Splat
-Aliases:
-
-Required: False
-Position: Named
-Default value: False
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -InformationTag
+### -PSColour
 
-\{\{ Fill InformationTag Description \}\}
+Specifies the color of the message text if colour output is supported.
 
 ```yaml
-Type: String
-Parameter Sets: Splat
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -ProgressAction
+### -PSMessage
 
-\{\{ Fill ProgressAction Description \}\}
+Specifies the message to be logged.
 
 ```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
 
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+### -PSPrefix
+
+An optional Unicode prefix (e.g., emoji) to prepend to the output if Unicode is supported.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ShouldWrite
+
+Indicates whether the function should write the message to the console.
+
+```yaml
+Type: System.Boolean
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
+
+### System.Collections.Hashtable
+
+### System.String
+
+### System.Int32
+
+### System.Boolean
+
+### System.Management.Automation.SwitchParameter
 
 ## OUTPUTS
 

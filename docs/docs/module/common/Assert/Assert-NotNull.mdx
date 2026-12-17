@@ -18,8 +18,7 @@ Asserts that the given value is not null.
 ## SYNTAX
 
 ```powershell
-Assert-NotNull [[-Object] <Object>] [[-Message] <String>] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Assert-NotNull [[-Object] <Object>] [[-Message] <string>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -31,16 +30,16 @@ If the value is null, it throws an exception.
 
 ### EXAMPLE 1
 
-```
+```powershell
 This will result in nothing happening as the value is not null.
 ```powershell
 Assert-NotNull -Object 'foo';
 ```
-```powershell
+```
 
 ### EXAMPLE 2
 
-```
+```powershell
 This will result in an error being thrown as the value is null.
 ```powershell
 Assert-NotNull -Object $null;
@@ -49,59 +48,58 @@ Assert-NotNull -Object $null;
 
 ## PARAMETERS
 
-### -Object
-
-The value to be checked for null.
-
-```yaml
-Type: Object
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 1
-Default value: None
-Accept pipeline input: True (ByValue)
-Accept wildcard characters: False
-```
-
 ### -Message
 
 \{\{ Fill Message Description \}\}
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 2
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -ProgressAction
+### -Object
 
-\{\{ Fill ProgressAction Description \}\}
+The value to be checked for null.
 
 ```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Object
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: false
+  ValueFromPipeline: true
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
+
+### System.Object
 
 ## OUTPUTS
 

@@ -1,0 +1,90 @@
+---
+id: Get-Group
+title: Get-Group
+description: Help page for the "Get-Group" command
+keywords:
+  - PowerShell
+  - Help
+  - Documentation
+hide_title: false
+hide_table_of_contents: false
+custom_edit_url: null
+---
+
+## SYNOPSIS
+
+Gets the groups on the local machine, returning a list of ADSI objects.
+
+## SYNTAX
+
+```powershell
+Get-Group [[-Name] <string>] [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+This function will return a list of groups on the local machine.
+If a name is specified then only the group with that name will be returned.
+
+## EXAMPLES
+
+### EXAMPLE 1
+
+```powershell
+This will return the Administrators group.
+```
+Get-Group -Name 'Administrators';
+```
+```
+
+### EXAMPLE 2
+
+```powershell
+This will return all groups on the local machine.
+```
+Get-Group;
+```
+```
+
+## PARAMETERS
+
+### -Name
+
+The name of the group to retrieve, if not specified all groups will be returned.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### CommonParameters
+
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+## OUTPUTS
+
+### [ADSI[]] - A list of ADSI objects representing the groups on the local machine.
+
+## NOTES
+
+This function is designed to work with the ADSI provider for the local machine.
+It will not work with remote machines or other providers.
+
+## RELATED LINKS

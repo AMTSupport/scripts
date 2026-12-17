@@ -20,15 +20,15 @@ custom_edit_url: null
 ### InvocationInfo
 
 ```powershell
-Format-Error -InvocationInfo <InvocationInfo> [-Message <String>] [-UnicodePrefix <String>] [-PassThru]
- [-PreviewExtraLines <Int32>] [-ProgressAction <ActionPreference>] [<CommonParameters>]
+Format-Error -InvocationInfo <InvocationInfo> [-Message <string>] [-UnicodePrefix <string>]
+ [-PassThru] [-PreviewExtraLines <int>] [<CommonParameters>]
 ```
 
 ### ErrorRecord
 
 ```powershell
-Format-Error -ErrorRecord <ParseError> [-Message <String>] [-UnicodePrefix <String>] [-PassThru]
- [-PreviewExtraLines <Int32>] [-ProgressAction <ActionPreference>] [<CommonParameters>]
+Format-Error -ErrorRecord <ParseError> [-Message <string>] [-UnicodePrefix <string>] [-PassThru]
+ [-PreviewExtraLines <int>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -52,15 +52,20 @@ PS C:\> {{ Add example code here }}
 The error record to format.
 
 ```yaml
-Type: ParseError
-Parameter Sets: ErrorRecord
-Aliases:
-
-Required: True
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.Language.ParseError
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ErrorRecord
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -InvocationInfo
@@ -68,15 +73,20 @@ Accept wildcard characters: False
 The error records invocation info.
 
 ```yaml
-Type: InvocationInfo
-Parameter Sets: InvocationInfo
-Aliases:
-
-Required: True
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.InvocationInfo
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: InvocationInfo
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -Message
@@ -84,15 +94,20 @@ Accept wildcard characters: False
 The Unicode Prefix to use if the terminal supports Unicode.
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -PassThru
@@ -100,15 +115,20 @@ Accept wildcard characters: False
 Return the formatted message instead of writing it to the console.
 
 ```yaml
-Type: SwitchParameter
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -PreviewExtraLines
@@ -116,15 +136,20 @@ Accept wildcard characters: False
 \{\{ Fill PreviewExtraLines Description \}\}
 
 ```yaml
-Type: Int32
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Int32
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -UnicodePrefix
@@ -132,40 +157,31 @@ Accept wildcard characters: False
 The Unicode Prefix to use if the terminal supports Unicode.
 
 ```yaml
-Type: String
-Parameter Sets: (All)
-Aliases: Prefix
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -ProgressAction
-
-\{\{ Fill ProgressAction Description \}\}
-
-```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases:
+- Prefix
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
-
-### None
 
 ## OUTPUTS
 

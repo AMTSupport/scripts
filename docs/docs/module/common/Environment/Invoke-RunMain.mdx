@@ -18,9 +18,8 @@ Runs the main function of a script while ensuring that all common modules have b
 ## SYNTAX
 
 ```powershell
-Invoke-RunMain [-Cmdlet] <PSCmdlet> [-Main] <ScriptBlock> [[-ImportAction] <ScriptBlock>] [-NotStrict]
- [-HideDisclaimer] [[-Callstack] <Object>] [[-CallingModule] <Object>] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Invoke-RunMain [-Cmdlet] <PSCmdlet> [-Main] <scriptblock> [[-ImportAction] <scriptblock>]
+ [[-Callstack] <Object>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -41,38 +40,47 @@ PS C:\> {{ Add example code here }}
 
 ## PARAMETERS
 
+### -Callstack
+
+\{\{ Fill Callstack Description \}\}
+
+```yaml
+Type: System.Object
+DefaultValue: (Get-PSCallStack)
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 3
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
 ### -Cmdlet
 
 The PSCmdlet object that is invoking the script.
 This is used to determine if the script is being run directly or imported, as well as enrich the environment with the calling context.
 
 ```yaml
-Type: PSCmdlet
-Parameter Sets: (All)
-Aliases:
-
-Required: True
-Position: 1
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -Main
-
-The main function of the script, which will be invoked only if the script is being run directly.
-If the script is being imported, this function will not be invoked.
-
-```yaml
-Type: ScriptBlock
-Parameter Sets: (All)
-Aliases:
-
-Required: True
-Position: 2
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.PSCmdlet
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -ImportAction
@@ -81,100 +89,50 @@ An optional script block that will be invoked if the script is being imported.
 This is useful for scripts that need to perform some action when imported, but not when run directly.
 
 ```yaml
-Type: ScriptBlock
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 3
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.ScriptBlock
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 2
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -NotStrict
+### -Main
 
-\{\{ Fill NotStrict Description \}\}
-
-```yaml
-Type: SwitchParameter
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: False
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -HideDisclaimer
-
-\{\{ Fill HideDisclaimer Description \}\}
+The main function of the script, which will be invoked only if the script is being run directly.
+If the script is being imported, this function will not be invoked.
 
 ```yaml
-Type: SwitchParameter
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: ($DontImport -or (Test-IsNableRunner) -or $null)
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -Callstack
-
-\{\{ Fill Callstack Description \}\}
-
-```yaml
-Type: Object
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 4
-Default value: (Get-PSCallStack)
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -CallingModule
-
-\{\{ Fill CallingModule Description \}\}
-
-```yaml
-Type: Object
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: 5
-Default value: (Get-PSCallStack)[0].InvocationInfo.MyCommand.ScriptBlock.Module
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -ProgressAction
-
-\{\{ Fill ProgressAction Description \}\}
-
-```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.Management.Automation.ScriptBlock
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
 

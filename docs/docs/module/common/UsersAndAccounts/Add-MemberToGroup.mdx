@@ -1,0 +1,101 @@
+---
+id: Add-MemberToGroup
+title: Add-MemberToGroup
+description: Help page for the "Add-MemberToGroup" command
+keywords:
+  - PowerShell
+  - Help
+  - Documentation
+hide_title: false
+hide_table_of_contents: false
+custom_edit_url: null
+---
+
+## SYNOPSIS
+
+Adds a user to a group.
+
+## SYNTAX
+
+```powershell
+Add-MemberToGroup [-Group] <Object> [-User] <Object> [<CommonParameters>]
+```
+
+## DESCRIPTION
+
+This function will add a user to a group.
+
+## EXAMPLES
+
+### EXAMPLE 1
+
+```powershell
+This will add the user localadmin to the Administrators group.
+```
+Add-MemberToGroup -Group (Get-Group -Name 'Administrators') -User 'localadmin';
+```
+```
+
+## PARAMETERS
+
+### -Group
+
+The group to add the user to.
+
+```yaml
+Type: System.Object
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -User
+
+The user to add to the group.
+
+```yaml
+Type: System.Object
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: 1
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### CommonParameters
+
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
+
+## INPUTS
+
+## OUTPUTS
+
+### [Boolean] - $True if the user was added to the group
+
+## NOTES
+
+This function is designed to work with the ADSI provider for the local machine.
+It will not work with remote machines or other providers.
+
+## RELATED LINKS

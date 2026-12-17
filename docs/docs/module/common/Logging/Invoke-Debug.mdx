@@ -20,14 +20,13 @@ Writes a message to the console at the Debug level if the DebugPreference is not
 ### Splat (Default)
 
 ```powershell
-Invoke-Debug [-Message] <String> [[-UnicodePrefix] <String>] [-PassThru] [-ProgressAction <ActionPreference>]
- [<CommonParameters>]
+Invoke-Debug [-Message] <string> [[-UnicodePrefix] <string>] [-PassThru] [<CommonParameters>]
 ```
 
 ### InputObject
 
 ```powershell
-Invoke-Debug [[-InputObject] <Hashtable>] [-PassThru] [-ProgressAction <ActionPreference>] [<CommonParameters>]
+Invoke-Debug [[-InputObject] <hashtable>] [-PassThru] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -52,15 +51,20 @@ A hashtable of parameters to be splatted into Invoke-Debug.
 When passed, all other parameters are ignored.
 
 ```yaml
-Type: Hashtable
-Parameter Sets: InputObject
-Aliases:
-
-Required: False
-Position: 1
-Default value: None
-Accept pipeline input: True (ByValue)
-Accept wildcard characters: False
+Type: System.Collections.Hashtable
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: InputObject
+  Position: 0
+  IsRequired: false
+  ValueFromPipeline: true
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -Message
@@ -68,31 +72,20 @@ Accept wildcard characters: False
 The message to write to the console.
 
 ```yaml
-Type: String
-Parameter Sets: Splat
-Aliases:
-
-Required: True
-Position: 1
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
-```
-
-### -UnicodePrefix
-
-The Unicode Prefix to use if the terminal supports Unicode.
-
-```yaml
-Type: String
-Parameter Sets: Splat
-Aliases: Prefix
-
-Required: False
-Position: 2
-Default value: None
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Splat
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### -PassThru
@@ -100,38 +93,58 @@ Accept wildcard characters: False
 Return the formatted message instead of writing it to the console.
 
 ```yaml
-Type: SwitchParameter
-Parameter Sets: (All)
-Aliases:
-
-Required: False
-Position: Named
-Default value: False
-Accept pipeline input: True (ByPropertyName)
-Accept wildcard characters: False
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
-### -ProgressAction
+### -UnicodePrefix
 
-\{\{ Fill ProgressAction Description \}\}
+The Unicode Prefix to use if the terminal supports Unicode.
 
 ```yaml
-Type: ActionPreference
-Parameter Sets: (All)
-Aliases: proga
-
-Required: False
-Position: Named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases:
+- Prefix
+ParameterSets:
+- Name: Splat
+  Position: 1
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters
 
-This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable, -InformationAction, -InformationVariable, -OutVariable, -OutBuffer, -PipelineVariable, -Verbose, -WarningAction, and -WarningVariable. For more information, see [about_CommonParameters](http://go.microsoft.com/fwlink/?LinkID=113216).
+This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
+-InformationAction, -InformationVariable, -OutBuffer, -OutVariable, -PipelineVariable,
+-ProgressAction, -Verbose, -WarningAction, and -WarningVariable. For more information, see
+[about_CommonParameters](https://go.microsoft.com/fwlink/?LinkID=113216).
 
 ## INPUTS
+
+### System.Collections.Hashtable
+
+### System.String
+
+### System.Management.Automation.SwitchParameter
 
 ## OUTPUTS
 
