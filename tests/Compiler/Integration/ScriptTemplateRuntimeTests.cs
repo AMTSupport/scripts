@@ -697,12 +697,42 @@ Export-ModuleMember -Function Get-UnicodePayload
         return await Task.WhenAll(tasks);
     }
 
+    private static readonly Lazy<string> PwshPath = new(ResolvePwshPath);
+
+    private static string ResolvePwshPath() {
+        var executableName = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
+        var pathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var directory in pathDirectories) {
+            var candidate = Path.Combine(directory.Trim('"'), executableName);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        if (OperatingSystem.IsWindows()) {
+            var roots = new[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+            };
+            foreach (var root in roots) {
+                if (string.IsNullOrEmpty(root)) continue;
+                var powershellRoot = Path.Combine(root, "PowerShell");
+                if (!Directory.Exists(powershellRoot)) continue;
+                foreach (var versionDirectory in Directory.GetDirectories(powershellRoot)) {
+                    var candidate = Path.Combine(versionDirectory, "pwsh.exe");
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+        }
+
+        return executableName;
+    }
+
     private static async Task<ProcessResult> RunPwsh(string scriptPath, string programDataRoot, string tempRoot, bool useCompiledJob = false) {
         Directory.CreateDirectory(programDataRoot);
         Directory.CreateDirectory(tempRoot);
 
         var startInfo = new ProcessStartInfo {
-            FileName = "pwsh",
+            FileName = PwshPath.Value,
             Arguments = $"-NoProfile -File \"{scriptPath}\"",
 
             RedirectStandardOutput = true,
@@ -731,7 +761,7 @@ Export-ModuleMember -Function Get-UnicodePayload
 
     private static int GetPwshMajorVersion() {
         var startInfo = new ProcessStartInfo {
-            FileName = "pwsh",
+            FileName = PwshPath.Value,
             Arguments = "-NoProfile -Command \"$PSVersionTable.PSVersion.Major\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,

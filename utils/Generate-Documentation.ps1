@@ -1,5 +1,4 @@
 Using module Alt3.Docusaurus.Powershell
-Using module PlatyPS
 
 Set-StrictMode -Version Latest;
 

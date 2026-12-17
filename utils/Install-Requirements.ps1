@@ -106,8 +106,12 @@ Invoke-RunMain $PSCmdlet {
 
         if ($RequiredVersion) {
             Invoke-Info "Installing module $Name with version $RequiredVersion";
-            Install-Module -Name $Name -RequiredVersion $RequiredVersion -Force -Scope CurrentUser;
-            return;
+            try {
+                Install-Module -Name $Name -RequiredVersion $RequiredVersion -Force -Scope CurrentUser -ErrorAction Stop;
+            } catch {
+                Invoke-Warn "Unable to install module ${Name} version ${RequiredVersion}: $($_.Exception.Message)";
+            }
+            continue;
         }
 
         $VersionRange = @{};
@@ -119,6 +123,10 @@ Invoke-RunMain $PSCmdlet {
         }
 
         Invoke-Info "Installing module $Name with version range $($VersionRange | ConvertTo-Json)";
-        Install-Module -Name $Name -Force -Scope CurrentUser @VersionRange;
+        try {
+            Install-Module -Name $Name -Force -Scope CurrentUser @VersionRange -ErrorAction Stop;
+        } catch {
+            Invoke-Warn "Unable to install module ${Name}: $($_.Exception.Message)";
+        }
     }
 }

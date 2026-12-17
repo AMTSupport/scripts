@@ -28,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module Alt3.Docusaurus.Powershell -Scope CurrentUser -Force
-          Install-Module platyPS -Scope CurrentUser -Force
+          Install-Module Microsoft.PowerShell.PlatyPS -Scope CurrentUser -Force
           .\utils\Install-Requirements.ps1
 
       - name: Generate Documentation
