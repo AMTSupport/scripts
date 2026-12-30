@@ -29,7 +29,7 @@ jobs:
       - name: Build
         run: dotnet publish ./src/Compiler/Compiler.csproj -c Release -r win-x64 -f net10.0
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Compiler
           path: ./src/Compiler/bin/Release/win-x64/publish/Compiler.exe
